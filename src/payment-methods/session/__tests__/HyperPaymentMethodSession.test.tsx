@@ -607,6 +607,38 @@ describe('resolving the vault from an sdkAuthorization', () => {
     );
   });
 
+  it('looks the vault up at the hosted endpoint when the custom one is rejected', async () => {
+    installMock({ vaultType: 'vgs' });
+    jest.spyOn(console, 'warn').mockImplementationOnce(() => {});
+    fetchMock.mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => vgsSession,
+    });
+
+    render(
+      <HyperPaymentMethodSession
+        hyper={Hyperswitch.init({
+          publishableKey: 'pk_test',
+          environment: 'PROD',
+          customEndpoints: {
+            overrideEndpoints: {
+              customBackendEndpoint: 'https://user@pay.merchant.example',
+            },
+          },
+        })}
+        options={{ sdkAuthorization: VALID_AUTH }}
+      >
+        <VaultProbe />
+      </HyperPaymentMethodSession>
+    );
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect(fetchMock.mock.calls[0]![0]).toBe(
+      'https://live.hyperswitch.io/api/v1/payment-method-sessions/0a_pms_0192'
+    );
+  });
+
   it('skips the lookup entirely when vaultDetails is supplied too', async () => {
     installMock({ vaultType: 'skyflow' });
     const ref = createRef<CardFormHandle>();

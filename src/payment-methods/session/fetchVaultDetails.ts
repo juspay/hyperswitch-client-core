@@ -1,4 +1,5 @@
 import { readAuthorizationClaims } from './sdkAuthorization';
+import { isAllowedEndpoint } from './endpointPolicy';
 import type { VaultDetails, VaultType } from '../core/types';
 
 export type HyperswitchEnvironment = 'PROD' | 'SANDBOX' | 'INTEG';
@@ -151,7 +152,10 @@ export function readVaultDetails(
   };
 }
 
+/* A custom endpoint that isAllowedEndpoint rejects is ignored: the default
+   endpoint is used, and the sdkAuthorization never goes to the rejected one. */
 function resolveBaseUrl(options: FetchVaultDetailsOptions): string | undefined {
+  const environment = options.environment ?? 'PROD';
   const custom = options.customEndpoints;
   const explicit =
     custom && 'commonEndpoint' in custom
@@ -159,8 +163,11 @@ function resolveBaseUrl(options: FetchVaultDetailsOptions): string | undefined {
       : custom?.overrideEndpoints?.customBackendEndpoint;
 
   const trimmed = explicit?.trim();
-  if (trimmed) return trimmed.replace(/\/+$/, '');
-  return DEFAULT_BASE_URL[options.environment ?? 'PROD'];
+  if (trimmed) {
+    const base = trimmed.replace(/\/+$/, '');
+    if (isAllowedEndpoint(base, environment)) return base;
+  }
+  return DEFAULT_BASE_URL[environment];
 }
 
 export async function fetchVaultDetails(
