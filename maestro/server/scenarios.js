@@ -1,7 +1,7 @@
 // Payment-intent scenarios for the Maestro end-to-end suite, served by e2e-server.js. Committed; must
 // never hold secrets.
 //
-// Activate one with `POST /scenario {"name": "<key>"}` on the e2e server. `GET /create-payment-intent`
+// Activate one with `POST /scenario {"name": "<key>"}` on the e2e server. `POST /create-payment-intent`
 // then builds the intent in this order (later steps win; objects are replaced, not deep-merged):
 //   amount 100 (+ HYPERSWITCH_CUSTOMER_ID) -> `body` -> customer (`customer` / `customerEnv`)
 //   -> `removeKeys` -> `account`'s profile id
@@ -23,7 +23,7 @@
 //               `setupOnly: true` on a card saves it with a zero-amount setup mandate instead.
 //   defaultLast4 After seeding, marks the saved card with these last 4 digits as the default.
 //   afterCreate 'cancel': cancel the intent before handing it to the app.
-//   intentError {status, body}: GET /create-payment-intent fails with this instead of calling the API.
+//   intentError {status, body}: POST /create-payment-intent fails with this instead of calling the API.
 
 // Everything the suite relies on, so it does not depend on each machine's gitignored mockData.js.
 const base = {

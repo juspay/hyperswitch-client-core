@@ -226,7 +226,14 @@ const TRUSTED_ORIGINS = [
 const initReactNativeWeb = async () => {
   const createProps = async () => {
     try {
-      let response = await fetch('http://localhost:5252/create-payment-intent');
+      let response = await fetch(
+        'http://localhost:5252/create-payment-intent',
+        {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({amount: 100, currency: 'USD'}),
+        },
+      );
       if (!response.ok) {
         throw new Error(`HTTP error! Status: ${response.status}`);
       }

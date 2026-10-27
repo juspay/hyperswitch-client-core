@@ -1,7 +1,8 @@
 // Preloaded (`node -r`) into mockServer.js when e2e-server.js starts it. mockServer.js listens on
-// 0.0.0.0; this makes that listen() bind to 127.0.0.1 instead, so the internal backend, which answers
-// with the publishable key and creates payments with the secret key, is not reachable from the
-// network. mockServer.js itself is not changed.
+// 127.0.0.1 unless MOCK_SERVER_HOST says otherwise, and e2e-server.js sets that to 127.0.0.1. As a
+// second guard, any listen() on 0.0.0.0 binds to 127.0.0.1 instead, so the internal backend, which
+// answers with the publishable key and creates payments with the secret key, is never reachable
+// from the network.
 const net = require('net');
 
 const listen = net.Server.prototype.listen;
