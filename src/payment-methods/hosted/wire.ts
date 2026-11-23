@@ -36,6 +36,24 @@ const CARD_SUMMARY: Shape = {
 
 const MESSAGE: Shape = { message: true };
 
+/* A tokenize answer carries what the host reads (CardFormTypes on Android and
+   iOS): its status, the vault's tokens by name, the card summary and any error.
+   The provider's raw response stays here: it can hold more of the card than the
+   host needs. */
+const TOKENIZE_RESULT: Shape = {
+  status: true,
+  vaultType: true,
+  data: { tokens: { '*': true } },
+  card: {
+    bin: true,
+    last4: true,
+    brand: true,
+    expiryMonth: true,
+    expiryYear: true,
+  },
+  error: { code: true, message: true, type: true },
+};
+
 export const WIRE_SHAPES: Record<FieldEventName | FormEventName, Shape> = {
   [FieldEvent.Ready]: ELEMENT,
   [FieldEvent.Change]: FIELD_CHANGE,
@@ -54,15 +72,12 @@ export const WIRE_SHAPES: Record<FieldEventName | FormEventName, Shape> = {
     fields: { '*': FIELD_CHANGE },
   },
   [FormEvent.Error]: MESSAGE,
-  /* result is the provider's own tokenize answer: tokens and a card summary.
-     Its shape differs per provider, so it passes whole, exactly as the
-     in-process library hands it to merchant code today. */
   [FormEvent.CommandResult]: {
     commandId: true,
     name: true,
     ok: true,
     message: true,
-    result: true,
+    result: TOKENIZE_RESULT,
   },
 };
 

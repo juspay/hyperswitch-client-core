@@ -347,6 +347,10 @@ let getCustomReturnAppUrl = (~appId) => {
   appId->Option.map(id => id ++ ".hyperswitch://")
 }
 
+// API-supplied URLs: absolute https (http too outside PROD), no credentials. See SecurityUtils.
+let isSafeApiSuppliedUrl = (url: string, ~env: GlobalVars.envType) =>
+  url->SecurityUtils.isSafeApiSuppliedUrl(~allowHttp=env !== PROD)
+
 let getReturnUrlWeb = (~appURL) =>
   switch appURL {
   | Some(_url) => (Window.location.href ++ "redirect")->Some // url->Some
@@ -362,8 +366,9 @@ let getReturnUrl = (~appId, ~appURL: option<string>=None, ~useAppUrl=false) => {
     }
   | #ios =>
     switch (appURL, useAppUrl) {
-    | (Some(url), true) => url->Some
-    | (Some(_), false) => getCustomReturnAppUrl(~appId)
+    // The server's URL is used only as an https universal link; else the app's own scheme.
+    | (Some(url), true) if url->isSafeApiSuppliedUrl(~env=PROD) => url->Some
+    | (Some(_), _) => getCustomReturnAppUrl(~appId)
     | _ => None
     }
   | _ => getReturnUrlWeb(~appURL)

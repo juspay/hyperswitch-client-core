@@ -51,12 +51,18 @@ jobs:
         with:
           persist-credentials: false
 
+      # The revision this commit pins (the shared-code gitlink), so a change and the shared code it
+      # needs are built together.
+      - name: Read pinned shared-code revision
+        id: shared-code-pin
+        run: echo "sha=$(git rev-parse HEAD:shared-code)" >> "$GITHUB_OUTPUT"
+
       - name: Checkout Shared Code Repo
         uses: actions/checkout@v4.4.0
         with:
           persist-credentials: false
           repository: juspay/hyperswitch-sdk-utils
-          ref: main
+          ref: ${{ steps.shared-code-pin.outputs.sha }}
           path: shared-code
 
       - name: Checkout Android Repo

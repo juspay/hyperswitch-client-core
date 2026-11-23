@@ -67,14 +67,19 @@ let make = () => {
         }
         headlessModule.exitHeadless(nativeProp.rootTag, cvcValidationError->HyperModule.resStatusPayload)
       } else {
-        HeadlessCommon.confirmCardPayment(
-          headlessModule,
-          nativeProp->PaymentUtils.withSdkAuthorization(sdkAuthorization),
-          ~sdkAuthorization,
-          ~paymentToken,
-          ~cvc=cvcValueRef.current->JSON.Encode.string,
-          ~billing=?billing,
-        )
+        switch nativeProp->PaymentUtils.withSdkAuthorization(sdkAuthorization) {
+        | Ok(confirmProp) =>
+          HeadlessCommon.confirmCardPayment(
+            headlessModule,
+            confirmProp,
+            ~sdkAuthorization,
+            ~paymentToken,
+            ~cvc=cvcValueRef.current->JSON.Encode.string,
+            ~billing=?billing,
+          )
+        | Error(error) =>
+          headlessModule.exitHeadless(nativeProp.rootTag, error->HyperModule.resStatusPayload)
+        }
       }
     | None => ()
     }

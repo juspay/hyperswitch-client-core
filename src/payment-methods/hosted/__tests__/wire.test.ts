@@ -72,7 +72,7 @@ describe('what may leave the engine', () => {
     ).toEqual({ message: 'The vault refused the card.' });
   });
 
-  it('passes a tokenize result whole, as in-process callers receive it', () => {
+  it('passes only the tokenize fields the host reads', () => {
     const result = {
       status: 'success',
       vaultType: 'vgs',
@@ -84,10 +84,34 @@ describe('what may leave the engine', () => {
         commandId: 'c1',
         name: 'tokenize',
         ok: true,
-        result,
+        result: {
+          ...result,
+          data: { ...result.data, raw: { number: PAN, cvc: CVC } },
+          card: { ...result.card, number: PAN },
+        },
         debug: { number: PAN },
       })
     ).toEqual({ commandId: 'c1', name: 'tokenize', ok: true, result });
+  });
+
+  it('passes a tokenize error', () => {
+    const result = {
+      status: 'validation_error',
+      vaultType: 'evervault',
+      error: {
+        code: 'incomplete',
+        message: 'Card details are incomplete.',
+        type: 'validation_error',
+      },
+    };
+    expect(
+      toWire(FormEvent.CommandResult, {
+        commandId: 'c2',
+        name: 'tokenize',
+        ok: true,
+        result,
+      })
+    ).toEqual({ commandId: 'c2', name: 'tokenize', ok: true, result });
   });
 
   it('sends only what a native map can hold', () => {
@@ -105,8 +129,13 @@ describe('what may leave the engine', () => {
       touched: true,
     });
 
-    const circular: Record<string, unknown> = { commandId: 'c1' };
-    circular.result = circular;
-    expect(toWire(FormEvent.CommandResult, circular)).toEqual({});
+    const tokens: Record<string, unknown> = {};
+    tokens.self = tokens;
+    expect(
+      toWire(FormEvent.CommandResult, {
+        commandId: 'c1',
+        result: { status: 'success', data: { tokens } },
+      })
+    ).toEqual({});
   });
 });

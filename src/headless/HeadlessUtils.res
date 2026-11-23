@@ -39,6 +39,8 @@ let logWrapper = (
   ~version,
   (),
 ) => {
+  let url = url->SecurityUtils.redactUrl
+  let data = data->SecurityUtils.redactSensitiveData
   let (value, internalMetadata) = switch apiLogType {
   | None => ([], [])
   | Some(Request) => ([("url", url->JSON.Encode.string)], [])
@@ -298,9 +300,7 @@ let confirmAPICall = (nativeProp: SdkTypes.nativeProp, body, sdkAuthorization) =
   let headers = Utils.getHeader(
     ~apiKey=nativeProp.hyperswitchConfig.publishableKey,
     ~appId=nativeProp.sdkParams.appId,
-    ~sdkAuthorization=sdkAuthorization->Option.getOr(
-      nativeProp.paymentSessionConfig.sdkAuthorization->Option.getOr(""),
-    ),
+    ~sdkAuthorization=nativeProp->PaymentUtils.confirmSdkAuthorization(~supplied=sdkAuthorization),
     (),
   )
 

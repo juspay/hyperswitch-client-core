@@ -32,9 +32,12 @@ type properties = {
   // waitForRedirectDelay: int,
 }
 
-type res = {url: option<string>, message: string, \"type": string}
+// `message` is absent from some native results, a cancel among them.
+type res = {url: option<string>, message?: string, \"type": string}
 
-type status = Success | Failed | Cancel | Error
+// Returned: the redirect came back with a status (any status); the payment's own status, from
+// retrieve, decides the outcome. Cancel: closed by the user before that. Error: never opened.
+type status = Returned | Cancel | Error
 
 type browserRes = {
   paymentID: string,
@@ -50,7 +53,33 @@ module InAppBrowser = {
   external isAvailable: unit => promise<bool> = "isAvailable"
 }
 
-let openUrl = (
+// Reads a redirect URL parameter by its exact name, so `payment_status=succeeded`, or a
+// `status=succeeded` buried inside another parameter's value, is not taken as the outcome.
+// Hyperswitch appends its parameters after any the merchant's return_url already carries,
+// so when a name appears more than once the last value is Hyperswitch's.
+let getRedirectParam = (url: string, name) => {
+  let prefix = name ++ "="
+  let values =
+    url
+    ->String.replaceRegExp(%re("/[?#]/g"), "&")
+    ->String.split("&")
+    ->Array.filter(param => param->String.startsWith(prefix))
+  values[values->Array.length - 1]
+  ->Option.map(param => param->String.sliceToEnd(~start=prefix->String.length))
+  ->Option.getOr("")
+}
+
+let getRedirectStatus = url => url->getRedirectParam("status")
+
+// A redirect URL that carries a status is the end of the redirect; one without still has to
+// be opened.
+let getReturnedStatus = url =>
+  switch url->getRedirectStatus {
+  | "" => None
+  | status => Some(status)
+  }
+
+let openSafeUrl = (
   url,
   returnUrl,
   intervalId: React.ref<RescriptCore.Nullable.t<intervalId>>,
@@ -157,57 +186,31 @@ let openUrl = (
           )
         })
   }->Promise.then(res => {
-    try {
-      let message = WebKit.platform === #ios ? res.url->Option.getOr("") : res.message
-      if (
-        message->String.includes("status=succeeded") ||
-        message->String.includes("status=processing") ||
-        message->String.includes("status=requires_capture") ||
-        message->String.includes("status=partially_captured")
-      ) {
-        let resP = message->String.split("&")
-        let am = (resP[2]->Option.getOr("")->String.split("="))[1]->Option.getOr("")
-        let browserRes = {
-          paymentID: (resP[1]->Option.getOr("")->String.split("="))[1]->Option.getOr(""),
-          amount: am,
-          status: Success,
-        }
-        Promise.resolve(browserRes)
-      } else if (
-        message->String.includes("status=failed") ||
-          message->String.includes("status=requires_payment_method")
-      ) {
-        let resP = message->String.split("&")
-        let am = (resP[2]->Option.getOr("")->String.split("="))[1]->Option.getOr("")
-        let browserRes = {
-          paymentID: String.split(resP[1]->Option.getOr(""), "=")[1]->Option.getOr(""),
-          amount: am,
-          status: Failed,
-        }
-        Promise.resolve(browserRes)
-      } else if res.\"type" == "cancel" {
-        let browserRes = {
-          paymentID: "",
-          amount: "",
-          status: Cancel,
-        }
-        Promise.resolve(browserRes)
-      } else {
-        let browserRes = {
-          paymentID: "",
-          amount: "",
-          status: Error,
-        }
-        Promise.resolve(browserRes)
+    let message = WebKit.platform === #ios ? res.url : res.message
+    let message = message->Option.getOr("")
+    let browserRes = switch message->getReturnedStatus {
+    | Some(_) => {
+        paymentID: message->getRedirectParam("payment_id"),
+        amount: message->getRedirectParam("amount"),
+        status: Returned,
       }
-    } catch {
-    | _ =>
-      let browserRes = {
-        paymentID: "",
-        amount: "",
-        status: Failed,
-      }
-      Promise.resolve(browserRes)
+    | None if res.\"type" == "cancel" => {paymentID: "", amount: "", status: Cancel}
+    | None => {paymentID: "", amount: "", status: Error}
     }
+    Promise.resolve(browserRes)
   })
 }
+
+// The redirect URL comes from the confirm response. Only an absolute https URL (http
+// outside PROD) is opened; anything else (javascript:, intent:, file:, ...) is an error.
+let openUrl = (
+  url,
+  returnUrl,
+  intervalId: React.ref<RescriptCore.Nullable.t<intervalId>>,
+  ~useEphemeralWebSession=false,
+  ~appearance: SdkTypes.appearance,
+  ~environment: GlobalVars.envType,
+) =>
+  url->Utils.isSafeApiSuppliedUrl(~env=environment)
+    ? openSafeUrl(url, returnUrl, intervalId, ~useEphemeralWebSession, ~appearance)
+    : Promise.resolve({paymentID: "", amount: "", status: Error})
