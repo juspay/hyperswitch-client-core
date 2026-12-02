@@ -129,6 +129,13 @@ let widgetNotReadyError = {
   message: "The widget has no payment method ready to confirm.",
 }
 
+let updateInProgressError = {
+  type_: "update_in_progress",
+  status: "failed",
+  code: "UPDATE_IN_PROGRESS",
+  message: "An intent update is in progress; pay after it completes",
+}
+
 // A wallet sheet the customer dismissed while a widget or headless confirm waited on it. A
 // result that does not end the widget, so the caller can confirm again.
 let walletCancelledError = {

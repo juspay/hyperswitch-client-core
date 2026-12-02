@@ -18,6 +18,8 @@ let bottomGap = switch WebKit.platform {
 | _ => 20.
 }
 
+let hasNativeSafeArea = isNativePlatform && ReactNativeSafeArea.isLinked()
+
 let hasInset = (insets: insets) =>
   insets.top > 0. || insets.bottom > 0. || insets.left > 0. || insets.right > 0.
 
@@ -54,7 +56,7 @@ let make = (~children) => {
   let (nativeProp, _) = React.useContext(NativePropContext.nativePropContext)
   let hostInsets = React.useMemo1(() => insetsFromSdkParams(nativeProp), [nativeProp])
 
-  isNativePlatform
+  hasNativeSafeArea
     ? <ReactNativeSafeArea.SafeAreaProvider initialMetrics=ReactNativeSafeArea.initialWindowMetrics>
         <NativeInsets fallback=hostInsets> children </NativeInsets>
       </ReactNativeSafeArea.SafeAreaProvider>

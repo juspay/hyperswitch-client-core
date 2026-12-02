@@ -1,11 +1,13 @@
 open SdkTypes
 
-let isPrefetch = props =>
-  props
-  ->Utils.getDictFromJson
-  ->Dict.get("type")
-  ->Option.flatMap(JSON.Decode.string)
-  ->Option.getOr("") == "prefetch"
+type surface = Prefetch | WalletWidget | SavedPaymentMethods
+
+let surfaceOf = (props): surface =>
+  switch props->Utils.getDictFromJson->Dict.get("type")->Option.flatMap(JSON.Decode.string) {
+  | Some("prefetch") => Prefetch
+  | Some("walletWidget") => WalletWidget
+  | _ => SavedPaymentMethods
+  }
 
 module SavedPaymentMethods = {
   module Runner = {
@@ -15,7 +17,8 @@ module SavedPaymentMethods = {
       let key = SessionDataHook.useSessionCredentialsKey()
       let fetchers = SessionDataHook.useSessionFetchers()
 
-      UpdateIntentHook.useUpdateIntentListener()->ignore
+      let paying = React.useRef(false)
+      UpdateIntentHook.useUpdateIntentListener(~isPaying=() => paying.current, ())->ignore
 
       let knownMethods: React.ref<ClientResponseType.customerPaymentMethods> = React.useRef([])
 
@@ -25,12 +28,24 @@ module SavedPaymentMethods = {
 
         let superseded = ref(false)
         let native = HeadlessCommon.makeHeadlessModule()
-        let headlessModule = {
-          ...native,
+        let headlessModule: HeadlessCommon.headlessModule = {
           getPaymentSession: (rootTag, defaultMethod, lastUsedMethod, allMethods, callback) =>
             if !superseded.contents {
-              native.getPaymentSession(rootTag, defaultMethod, lastUsedMethod, allMethods, callback)
+              native.getPaymentSession(
+                rootTag,
+                defaultMethod,
+                lastUsedMethod,
+                allMethods,
+                request => {
+                  paying.current = true
+                  callback(request)
+                },
+              )
             },
+          exitHeadless: (rootTag, result) => {
+            paying.current = false
+            native.exitHeadless(rootTag, result)
+          },
         }
         let reRegisterCallback = ref(() => ())
 
@@ -97,11 +112,16 @@ module Fallback = {
 
 @react.component
 let make = (~props, ~rootTag) => {
-  let isPrefetch = isPrefetch(props)
+  let surface = surfaceOf(props)
+  let isPrefetch = surface == Prefetch
   <ErrorBoundary
     rootTag
     level=FallBackScreen.Top
     renderFallback={(_error, _level, tag) => <Fallback rootTag=tag isPrefetch />}>
-    {isPrefetch ? <PrefetchTask props rootTag /> : <SavedPaymentMethods props rootTag />}
+    {switch surface {
+    | Prefetch => <PrefetchTask props rootTag />
+    | WalletWidget => <WalletWidget props rootTag />
+    | SavedPaymentMethods => <SavedPaymentMethods props rootTag />
+    }}
   </ErrorBoundary>
 }

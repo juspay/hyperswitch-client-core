@@ -19,6 +19,13 @@ export const getPaymentSession = (
   );
 };
 
+export const updateWalletSupport = (
+  rootTag: number,
+  isSupported: boolean,
+): void => {
+  NativeHyperHeadless?.updateWalletSupport(rootTag, isSupported);
+};
+
 export const exitHeadless = (
   rootTag: number,
   result: PaymentExitResult,

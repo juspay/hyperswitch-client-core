@@ -60,6 +60,12 @@ let make = (~children, ~style, ~sheetBackground=?) => {
     updateBottomIfNecessary()->ignore
   }
 
+  // A hidden keyboard needs no padding, whatever coordinates the hide event carries.
+  let onKeyboardHide = _ => {
+    keyboardEvent.current = None
+    updateBottomIfNecessary()->ignore
+  }
+
   let onLayoutChange = _ =>
     switch viewRef.current->Nullable.toOption {
     | Some(view) =>
@@ -82,7 +88,7 @@ let make = (~children, ~style, ~sheetBackground=?) => {
     } else {
       subscriptions->Array.pushMany([
         Keyboard.addListener(#keyboardDidShow, onKeyboardChange),
-        Keyboard.addListener(#keyboardDidHide, onKeyboardChange),
+        Keyboard.addListener(#keyboardDidHide, onKeyboardHide),
       ])
     }
 

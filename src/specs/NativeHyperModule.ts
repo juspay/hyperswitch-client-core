@@ -23,6 +23,7 @@ export type PaymentExitResult = {
   type?: string;
   code?: string;
   message?: string;
+  attempt?: CodegenTypes.Int32;
 };
 
 export interface Spec extends TurboModule {
