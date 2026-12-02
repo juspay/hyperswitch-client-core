@@ -74,6 +74,9 @@ jobs:
           fetch-depth: 0
           token: ${{ secrets.AUTORELEASE_PAT || github.token }}
           submodules: recursive
+          # The token is not left in .git/config, where yarn install scripts could read it. The steps that push
+          # pass it in an https URL instead (or to semantic-release as GIT_CREDENTIALS).
+          persist-credentials: false
 
       - name: Setup Node.js & Yarn
         uses: actions/setup-node@v4.4.0
@@ -114,12 +117,15 @@ jobs:
 
       - name: Run Semantic Release (Auto Versioning)
         if: github.event.inputs.versioning_type == 'auto'
+        env:
+          GIT_CREDENTIALS: x-access-token:${{ secrets.AUTORELEASE_PAT || github.token }}
         run: npx semantic-release
 
       - name: Apply Custom Version
         if: github.event.inputs.versioning_type == 'custom'
         env:
           CUSTOM_VERSION: ${{ github.event.inputs.custom_version }}
+          PUSH_TOKEN: ${{ secrets.AUTORELEASE_PAT || github.token }}
         run: |
           echo "Applying custom version: $CUSTOM_VERSION"
 
@@ -135,7 +141,7 @@ jobs:
 
           # Create and push tag
           git tag "v$CUSTOM_VERSION" -m "Release v$CUSTOM_VERSION"
-          git push origin main --follow-tags
+          git push "https://x-access-token:${PUSH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" main --follow-tags
 
       - name: Check if Version Changed
         run: |
@@ -204,6 +210,19 @@ jobs:
           cd shared-code
           git checkout "$SHARED_CODE_BRANCH"
           cd ..
+      # The android and ios submodules have ssh remotes, and the token is not stored, so the token-bearing steps
+      # below fetch and push through https URLs. The build in between never sees the token.
+      - name: Sync Android and iOS repos to main
+        if: env.RELEASE_PERFORMED == 'true'
+        env:
+          PUSH_TOKEN: ${{ secrets.AUTORELEASE_PAT || github.token }}
+        run: |
+          for repo in android:hyperswitch-sdk-android ios:hyperswitch-sdk-ios; do
+            dir="${repo%%:*}"
+            git -C "$dir" checkout main
+            git -C "$dir" pull "https://x-access-token:${PUSH_TOKEN}@github.com/juspay/${repo#*:}.git" main
+          done
+
       - name: Build and Update Bundles
         if: env.RELEASE_PERFORMED == 'true'
         env:
@@ -219,21 +238,16 @@ jobs:
           cd android
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git checkout main
-          git pull origin main
           yarn bundle:android
           git add ./app/src/main/assets/hyperswitch.bundle
 
           if ! git diff --staged --quiet; then
             git commit -m "chore(release): v${VERSION} Android Bundle update [skip ci]"
-            git push origin main
           fi
           cd ..
 
           # Update iOS bundle only
           cd ios
-          git checkout main
-          git pull origin main
           yarn bundle:ios
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
@@ -242,8 +256,17 @@ jobs:
 
           if ! git diff --staged --quiet; then
             git commit -m "chore(release): v${VERSION} iOS Bundle update [skip ci]"
-            git push origin main
           fi
+
+      # Pushes main of each repo; nothing is sent when no bundle commit was made.
+      - name: Push bundle updates
+        if: env.RELEASE_PERFORMED == 'true'
+        env:
+          PUSH_TOKEN: ${{ secrets.AUTORELEASE_PAT || github.token }}
+        run: |
+          for repo in android:hyperswitch-sdk-android ios:hyperswitch-sdk-ios; do
+            git -C "${repo%%:*}" push "https://x-access-token:${PUSH_TOKEN}@github.com/juspay/${repo#*:}.git" main
+          done
 
       # - name: Create GitHub Release
       #   if: env.RELEASE_PERFORMED == 'true' && github.event.inputs.versioning_type == 'custom'
