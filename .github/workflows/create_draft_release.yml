@@ -87,8 +87,9 @@ jobs:
 
       - name: Validate Custom Version Input
         if: github.event.inputs.versioning_type == 'custom'
+        env:
+          VERSION_INPUT: ${{ github.event.inputs.custom_version }}
         run: |
-          VERSION_INPUT="${{ github.event.inputs.custom_version }}"
           if [ -z "$VERSION_INPUT" ]; then
             echo "Error: Custom version is required when using custom versioning type"
             exit 1
@@ -117,8 +118,9 @@ jobs:
 
       - name: Apply Custom Version
         if: github.event.inputs.versioning_type == 'custom'
+        env:
+          CUSTOM_VERSION: ${{ github.event.inputs.custom_version }}
         run: |
-          CUSTOM_VERSION="${{ github.event.inputs.custom_version }}"
           echo "Applying custom version: $CUSTOM_VERSION"
 
           # Update package.json version
@@ -139,7 +141,7 @@ jobs:
         run: |
           CURRENT_VERSION=$(jq -r .version package.json)
           echo "VERSION=$CURRENT_VERSION" >> $GITHUB_ENV
-          if [ "${{ env.INITIAL_VERSION }}" = "$CURRENT_VERSION" ]; then
+          if [ "${INITIAL_VERSION}" = "$CURRENT_VERSION" ]; then
             echo "RELEASE_PERFORMED=false" >> $GITHUB_ENV
             echo "No new version was released"
           else
@@ -153,7 +155,7 @@ jobs:
         run: |
           # Get the latest tag before the current one
           PREVIOUS_TAG=$(git describe --tags --abbrev=0 HEAD^ 2>/dev/null || echo "")
-          CURRENT_VERSION="${{ env.VERSION }}"
+          CURRENT_VERSION="${VERSION}"
 
           echo "## Release Notes for v$CURRENT_VERSION" > release_notes.md
           echo "" >> release_notes.md
@@ -177,7 +179,7 @@ jobs:
             echo "- Commits: $(git rev-list --count $PREVIOUS_TAG..HEAD)" >> release_notes.md
             echo "- Changed files: $(git diff --name-only $PREVIOUS_TAG..HEAD | wc -l)" >> release_notes.md
             
-            echo "**Full Changelog**: https://github.com/${{ github.repository }}/compare/$PREVIOUS_TAG...v$CURRENT_VERSION" >> release_notes.md
+            echo "**Full Changelog**: https://github.com/${GITHUB_REPOSITORY}/compare/$PREVIOUS_TAG...v$CURRENT_VERSION" >> release_notes.md
           else
             echo "Initial release" >> release_notes.md
           fi
@@ -191,15 +193,16 @@ jobs:
 
       - name: Update Submodules to Latest
         if: env.RELEASE_PERFORMED == 'true'
+        env:
+          SHARED_CODE_BRANCH: ${{ github.event.inputs.shared_code }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
 
           # Update all submodules to their latest commits on their default branches
           git submodule update --init --recursive
-          SHARED_CODE_BRANCH="${{ github.event.inputs.shared_code }}"
           cd shared-code
-          git checkout $SHARED_CODE_BRANCH
+          git checkout "$SHARED_CODE_BRANCH"
           cd ..
       - name: Build and Update Bundles
         if: env.RELEASE_PERFORMED == 'true'
@@ -222,7 +225,7 @@ jobs:
           git add ./app/src/main/assets/hyperswitch.bundle
 
           if ! git diff --staged --quiet; then
-            git commit -m "chore(release): v${{ env.VERSION }} Android Bundle update [skip ci]"
+            git commit -m "chore(release): v${VERSION} Android Bundle update [skip ci]"
             git push origin main
           fi
           cd ..
@@ -238,7 +241,7 @@ jobs:
           git add ./hyperswitchSDK/Core/Resources/hyperswitch.bundle
 
           if ! git diff --staged --quiet; then
-            git commit -m "chore(release): v${{ env.VERSION }} iOS Bundle update [skip ci]"
+            git commit -m "chore(release): v${VERSION} iOS Bundle update [skip ci]"
             git push origin main
           fi
 
