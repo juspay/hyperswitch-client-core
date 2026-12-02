@@ -16,10 +16,13 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4.4.0
+        with:
+          persist-credentials: false
 
       - name: Checkout Android Repo
         uses: actions/checkout@v4.4.0
         with:
+          persist-credentials: false
           repository: juspay/hyperswitch-sdk-android
           ref: main
           path: android
@@ -27,6 +30,7 @@ jobs:
       - name: Checkout Shared Code Repo
         uses: actions/checkout@v4.4.0
         with:
+          persist-credentials: false
           repository: juspay/hyperswitch-sdk-utils
           ref: main
           path: shared-code
