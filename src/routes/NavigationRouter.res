@@ -56,6 +56,11 @@ let make = () => {
       setSessionAnswered(_ => false)
       setVaultDetails(_ => None)
       setVaultingAction(_ => None)
+      /* A card form confirms only with its payment's /client data (CardWidget). After an intent
+         switch the previous payment's data must not stand in until the new payment's arrives. */
+      if nativeProp.sdkState === CardWidget {
+        setClientResponse(_ => None)
+      }
 
       let isRequestCurrent = () =>
         switch fetchedRequestId.current {

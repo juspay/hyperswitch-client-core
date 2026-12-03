@@ -37,6 +37,8 @@ export interface HostedForm {
   readonly formId: FormId;
   /* The form screen's. Everything about the form is reported to it. */
   readonly rootTag: number;
+  /* Whether tokenize replies go to the payments runtime (payReply.ts) or the merchant. */
+  readonly purpose: 'pay' | 'save';
   readonly instance: CardFormInstance | undefined;
   readonly failed: boolean;
   /* Carried across versions of the entry: a field coming or going is not a
@@ -83,6 +85,7 @@ export function openForm(
   forms.set(formId, {
     formId,
     rootTag,
+    purpose: descriptor.purpose === 'pay' ? 'pay' : 'save',
     instance: undefined,
     failed: false,
     fields: {},

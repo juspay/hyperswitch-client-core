@@ -13,6 +13,14 @@ let initialisedNetceteraOnce = (~netceteraSDKApiKey, ~sdkEnvironment) => {
           sdkEnvironment->sdkEnvironmentToStrMapper,
           status => resolve(status),
         )
+      })->Promise.then(status => {
+        /* Only a successful start is kept for the life of the runtime. A failed one (an empty key
+           from a surface that was given none, for example) is forgotten, so the next 3DS attempt,
+           possibly from a surface that has the key, starts the SDK again. */
+        if !(status->isStatusSuccess) {
+          isInitialisedPromiseRef := None
+        }
+        Promise.resolve(status)
       })
 
       isInitialisedPromiseRef := Some(promiseVal)
@@ -59,7 +67,8 @@ let useExternalThreeDs = () => {
     ~nextAction,
     ~sdkEnvironment: GlobalVars.envType,
     ~retrievePayment: (Types.retrieve, string, string, ~isForceSync: bool=?) => promise<Js.Json.t>,
-    ~onSuccess: string => unit,
+    /* The payment's status as retrieved (succeeded, settling, or cancelled), and the message. */
+    ~onSuccess: (~status: string, string) => unit,
     ~onFailure: string => unit,
   ) => {
     let threeDsData =
@@ -194,11 +203,33 @@ let useExternalThreeDs = () => {
           let status = res->Utils.getDictFromJson->Utils.getString("status", "")
           let isFinalRetrieve = isFinalRetrieve->Option.getOr(true)
           switch status {
-          | "processing" | "succeeded" => onSuccess(retrievePaymentStatus.successMsg)
+          /* A status that settles the payment's outcome is reported as it is: it went through, is
+             settling (a manual-capture payment ends 3DS in requires_capture; money can already
+             be captured in partially_captured_and_processing), or was cancelled. */
+          | ("processing"
+            | "succeeded"
+            | "requires_capture"
+            | "partially_captured"
+            | "partially_captured_and_capturable"
+            | "partially_authorized_and_requires_capture"
+            | "partially_captured_and_processing"
+            | "requires_merchant_action"
+            | "cancelled") as status =>
+            onSuccess(~status, retrievePaymentStatus.successMsg)
           | "failed" => onFailure(retrievePaymentStatus.errorMsg)
           | _ =>
             if isFinalRetrieve {
-              onFailure(retrievePaymentStatus.errorMsg)
+              switch status {
+              /* Still waiting for the payer or a payment method: nothing was taken. */
+              | "requires_customer_action"
+              | "requires_payment_method"
+              | "requires_confirmation"
+              | "expired" =>
+                onFailure(retrievePaymentStatus.errorMsg)
+              /* No status (an error body) or one not known here: not a failure; the outcome
+               is not known, which a card form reconciles (AllPaymentHooks, CardWidget). */
+              | _ => onFailure(retrievePaymentStatus.apiCallFailure)
+              }
             } else {
               shortPollExternalThreeDsAuthStatus(
                 ~pollConfig=threeDsData.pollConfig,
@@ -317,7 +348,7 @@ let useExternalThreeDs = () => {
                 resolve()
               })
             } else {
-              retrieveAndShowStatus()
+              /* The final status is retrieved once, by handleNativeThreeDs's catch. */
               reject()
             }
           },
@@ -455,35 +486,16 @@ let useExternalThreeDs = () => {
       ->Promise.then(decision => {
         Promise.make((resolve, reject) => {
           switch decision {
-          | RetrieveAgain =>
-            retrieveAndShowStatus()
-            reject()
+          /* The final status is retrieved once, by handleNativeThreeDs's catch. */
+          | RetrieveAgain => reject()
           | Make3DsCall(aReqParams) => resolve(aReqParams)
           }
         })
       })
     }
 
-    let checkSDKPresence = () => {
-      Promise.make((resolve, reject) => {
-        if !Netcetera3dsModule.isAvailable {
-          logger(
-            ~logType=DEBUG,
-            ~value="Netcetera SDK dependency not added",
-            ~category=USER_EVENT,
-            ~eventName=NETCETERA_SDK,
-            (),
-          )
-          onFailure(externalThreeDsModuleStatus.errorMsg)
-          reject()
-        } else {
-          resolve()
-        }
-      })
-    }
-    let handleNativeThreeDs = async () => {
+    let handleWithNetcetera = async () => {
       let isFinalRetrieve = try {
-        await checkSDKPresence()
         let aReqParams = await startNetcetera3DSFlow()
         let authCallDecision = await hsThreeDsAuthCall(aReqParams)
 
@@ -501,6 +513,27 @@ let useExternalThreeDs = () => {
       }
 
       retrieveAndShowStatus(~isFinalRetrieve)
+    }
+    /*
+     * Every attempt is reported exactly once. A step that fails only throws; the catch in
+     * handleWithNetcetera then retrieves the payment's status once and reports it. (Before, a failing step also retrieved
+     * and reported on its own, so one attempt reported twice, and a late second report could
+     * settle the merchant's next attempt.) Without the Netcetera SDK there is nothing to retrieve
+     * for: that is reported once, with its own message.
+     */
+    let handleNativeThreeDs = async () => {
+      if !Netcetera3dsModule.isAvailable {
+        logger(
+          ~logType=DEBUG,
+          ~value="Netcetera SDK dependency not added",
+          ~category=USER_EVENT,
+          ~eventName=NETCETERA_SDK,
+          (),
+        )
+        onFailure(externalThreeDsModuleStatus.errorMsg)
+      } else {
+        await handleWithNetcetera()
+      }
     }
     handleNativeThreeDs()->ignore
   }

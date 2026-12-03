@@ -25,10 +25,17 @@ interface DetachedVaultSdk {
   createDetachedCardForm(config: Record<string, unknown>): DetachedVaultForm;
 }
 
+/*
+ * createDetachedCardForm is exported from the vault's package root (there is no "./detached" entry;
+ * react-native-hyperswitch #79). The vault is an optional dependency: with Metro's
+ * allowOptionalDependencies a missing package gives null instead of throwing, so the function itself
+ * is checked. In this engine it renders the vault's plain fields because every entry point sets the
+ * SDK-engine flag first (src/utility/config/sdkEngineFlag.js).
+ */
 let detachedSdk: DetachedVaultSdk | null = null;
 try {
   const loaded = require(
-    '@juspay-tech/react-native-hyperswitch-vault/detached'
+    '@juspay-tech/react-native-hyperswitch-vault'
   ) as Partial<DetachedVaultSdk> | null;
   detachedSdk =
     typeof loaded?.createDetachedCardForm === 'function'
@@ -38,7 +45,7 @@ try {
   detachedSdk = null;
 }
 
-/* False with a vault release that predates its ./detached entry. */
+/* False with a vault release that predates createDetachedCardForm. */
 export const hyperswitchDetachedAvailable = detachedSdk != null;
 
 const BaseField = hyperswitchVaultAdapter.Field;
@@ -52,7 +59,7 @@ export const hyperswitchDetachedAdapter: ProviderAdapter = {
   createCollector: async (vaultData, context?: CollectorContext) => {
     if (!detachedSdk) {
       throw new Error(
-        'This @juspay-tech/react-native-hyperswitch-vault has no "./detached" entry. Update it.'
+        'This @juspay-tech/react-native-hyperswitch-vault has no createDetachedCardForm. Update it.'
       );
     }
     const data = vaultData as HyperswitchVaultData;

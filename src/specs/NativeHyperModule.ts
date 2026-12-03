@@ -23,6 +23,9 @@ export type PaymentExitResult = {
   type?: string;
   code?: string;
   message?: string;
+  /* A card form's result: the widgetConfirm attempt it answers, so the host can drop a late
+     result of an earlier attempt (CardWidget.res). Without it here, iOS codegen hides the key. */
+  attempt?: CodegenTypes.Int32;
 };
 
 export interface Spec extends TurboModule {

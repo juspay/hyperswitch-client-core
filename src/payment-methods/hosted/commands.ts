@@ -3,6 +3,7 @@ import { hostBridge } from './bridge';
 import type { HostBridge, RawCommand } from './bridge';
 import { isElementType } from './descriptor';
 import { getForm } from './forms';
+import { payReplyOf } from './payReply';
 import { FormEvent } from './protocol';
 import type { CommandResultPayload, FieldCommandName } from './protocol';
 
@@ -23,7 +24,7 @@ async function run(command: RawCommand): Promise<Outcome> {
           'incomplete_field_set',
           `No form "${command.formId}" is open.`
         );
-    return { ok: true, result };
+    return { ok: true, result: form?.purpose === 'pay' ? payReplyOf(result) : result };
   }
 
   if (FIELD_COMMANDS.includes(command.name)) {
