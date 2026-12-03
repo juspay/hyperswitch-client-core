@@ -4,6 +4,7 @@ open AllPaymentHelperHooks
 let useHandleSuccessFailure = () => {
   let (nativeProp, _) = React.useContext(NativePropContext.nativePropContext)
   let {exit} = HyperModule.useExitPaymentsheet()
+  let exitCard = HyperModule.useExitCard()
   let exitWidget = HyperModule.useExitWidget()
   (~apiResStatus: error, ~closeSDK=true, ~reset=true, ()) => {
     switch nativeProp.sdkState {
@@ -15,13 +16,18 @@ let useHandleSuccessFailure = () => {
         exit(apiResStatus, reset)
       }
     // A hosted card form's own failures (its data could not load): an `error` event for that form.
-    // Its confirm outcomes never come through here; CardWidget reports those per attempt.
+    // Its confirm outcomes never come through here; CardWidget reports those per attempt. A host
+    // that attaches no card form (the legacy `card` widget) still gets exitCardForm, as before.
     | CardWidget =>
-      HyperModule.emitPaymentEvent(
-        nativeProp.rootTag,
-        "error",
-        apiResStatus->CardWidgetFlow.paymentErrorOf->CardWidgetFlow.errorJson,
-      )
+      switch nativeProp.cardForm {
+      | Some(_) =>
+        HyperModule.emitPaymentEvent(
+          nativeProp.rootTag,
+          "error",
+          apiResStatus->CardWidgetFlow.paymentErrorOf->CardWidgetFlow.errorJson,
+        )
+      | None => exitCard(apiResStatus)
+      }
     | WidgetPaymentSheet | WidgetTabSheet | WidgetButtonSheet =>
       if closeSDK {
         exit(apiResStatus, reset)
@@ -223,35 +229,58 @@ let useBrowserHook = () => {
     ~paymentMethod: option<string>=?,
     ~useEphemeralWebSession=false,
   ) => {
-    let res = await BrowserHook.openUrl(
-      openUrl,
-      Utils.getReturnUrl(
-        ~appId=nativeProp.sdkParams.appId,
-        ~appURL=clientData->Option.map(data => data.intent_data.return_url),
-      ),
-      intervalId,
-      ~useEphemeralWebSession,
-      ~appearance=nativeProp.configuration.appearance,
-    )
+    /* The in-app browser refuses to open while another one is showing (two forms on one runtime
+       each running a browser 3DS). That rejection used to escape into a promise no one awaited,
+       so the payment never got an answer; it is reported instead. Nothing ran in the browser. */
+    let opened = try {
+      Some(
+        await BrowserHook.openUrl(
+          openUrl,
+          Utils.getReturnUrl(
+            ~appId=nativeProp.sdkParams.appId,
+            ~appURL=clientData->Option.map(data => data.intent_data.return_url),
+          ),
+          intervalId,
+          ~useEphemeralWebSession,
+          ~appearance=nativeProp.configuration.appearance,
+        ),
+      )
+    } catch {
+    | _ => None
+    }
 
-    switch res.status {
-    | Success => {
-        let s = await retrievePayment(Payment, clientSecret, publishableKey)
-        redirectionSuccessHandler(~s, ~errorCallback, ~responseCallback)
-      }
-    | Cancel => redirectionCancelHandler(~errorCallback, ~paymentMethod, ~responseCallback)
-    | Failed => redirectionFailureHandler(~errorCallback)
-    | _ =>
+    switch opened {
+    | None =>
       errorCallback(
         ~errorMessage={
-          status: res->JSON.stringifyAny->Option.getOr(""),
-          message: "",
-          type_: "",
-          code: "",
+          status: "failed",
+          message: "The authentication page could not be opened. Try again.",
+          type_: "browser_error",
+          code: "authentication_unavailable",
         },
         ~closeSDK={false},
         (),
       )
+    | Some(res) =>
+      switch res.status {
+      | Success => {
+          let s = await retrievePayment(Payment, clientSecret, publishableKey)
+          redirectionSuccessHandler(~s, ~errorCallback, ~responseCallback)
+        }
+      | Cancel => redirectionCancelHandler(~errorCallback, ~paymentMethod, ~responseCallback)
+      | Failed => redirectionFailureHandler(~errorCallback)
+      | _ =>
+        errorCallback(
+          ~errorMessage={
+            status: res->JSON.stringifyAny->Option.getOr(""),
+            message: "",
+            type_: "",
+            code: "",
+          },
+          ~closeSDK={false},
+          (),
+        )
+      }
     }
     Promise.resolve()
   }
@@ -279,6 +308,7 @@ let useRedirectHook = () => {
     ~paymentExperience: option<array<ClientResponseType.paymentExperience>>=?,
     ~responseCallback: (~paymentStatus: LoadingContext.sdkPaymentState, ~status: error) => unit,
     ~isCardPayment=false,
+    ~onUnsettled: option<error => unit>=?,
     (),
   ) => {
     let uriPram = nativeProp.paymentSessionConfig.paymentId
@@ -302,15 +332,35 @@ let useRedirectHook = () => {
         ~nextAction,
         ~retrievePayment,
         ~sdkEnvironment=nativeProp.hyperswitchConfig.environment,
-        ~onSuccess=message => {
-          responseCallback(
-            ~paymentStatus=PaymentSuccess,
-            ~status={status: "succeeded", message, code: "", type_: ""},
-          )
+        /* The status the payment has after 3DS, as the backend reports it. A payment still
+           "processing" is reported as such (as handleDefaultPaymentFlows does), never as
+           "succeeded": a merchant must not fulfil an order that has not been paid yet. */
+        ~onSuccess=(~status, message) => {
+          switch status {
+          | "succeeded" =>
+            responseCallback(
+              ~paymentStatus=PaymentSuccess,
+              ~status={status: "succeeded", message, code: "", type_: ""},
+            )
+          | _ =>
+            /* processing, requires_capture (manual capture), partially_captured…: reported
+             with their own status, as handleDefaultPaymentFlows does. */
+            responseCallback(
+              ~paymentStatus=ProcessingPayments,
+              ~status={status, message, code: "", type_: ""},
+            )
+          }
         },
         ~onFailure=message => {
+          /* A final status that could not be retrieved is not a failure: the payment may have
+             gone through. It carries the SDK's "unknown error" code, which a card form
+             reconciles (CardWidget); the sheets show it as before. */
+          let code =
+            message === SdkStatusMessages.retrievePaymentStatus.apiCallFailure
+              ? PaymentConfirmTypes.defaultConfirmError.code->Option.getOr("")
+              : ""
           errorCallback(
-            ~errorMessage={status: "failed", message, type_: "", code: ""},
+            ~errorMessage={status: "failed", message, type_: "", code},
             ~closeSDK={true},
             (),
           )
@@ -482,7 +532,7 @@ let useRedirectHook = () => {
       }
     }
 
-    redirectionHandler(~body, ~errorCallback, ~handleApiRes, ~headers, ~uri)->ignore
+    redirectionHandler(~body, ~errorCallback, ~handleApiRes, ~headers, ~uri, ~onUnsettled?)->ignore
   }
 }
 

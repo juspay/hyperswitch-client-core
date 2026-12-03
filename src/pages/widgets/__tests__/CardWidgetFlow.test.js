@@ -40,6 +40,7 @@ describe('descriptorOf', () => {
       protocolVersion: PROTOCOL_VERSION,
       type: SURFACE_TYPE_FORM,
       formId: 'form_1',
+      purpose: 'pay',
       hyper: { publishableKey: 'pk_snd_123', environment: 'SANDBOX', profileId: 'pro_1' },
       vaultDetails: {
         vaultType: 'hyperswitch',
@@ -60,6 +61,115 @@ describe('descriptorOf', () => {
     });
     expect(built.appearance).toBe(appearance);
     expect(built).not.toHaveProperty('locale');
+  });
+});
+
+describe("descriptorOf and the merchant's endpoints", () => {
+  const withEndpoints = (customEndpoints) =>
+    Flow.descriptorOf(
+      'form_1',
+      'pk_snd_123',
+      undefined,
+      'SANDBOX',
+      hyperswitchVault,
+      undefined,
+      undefined,
+      customEndpoints
+    );
+
+  it('carries a common endpoint, so a paying form tokenizes against it', () => {
+    const built = withEndpoints({
+      overrideEndpoints: undefined,
+      commonEndpoint: 'https://vault.acme.test/api',
+    });
+    expect(readFormDescriptor(built).ok).toBe(true);
+    expect(built.hyper.customEndpoints).toEqual({ commonEndpoint: 'https://vault.acme.test/api' });
+  });
+
+  it('carries override endpoints, leaving out the ones not set', () => {
+    const built = withEndpoints({
+      overrideEndpoints: {
+        customBackendEndpoint: 'https://api.acme.test',
+        customLoggingEndpoint: undefined,
+        customAssetEndpoint: undefined,
+      },
+      commonEndpoint: undefined,
+    });
+    expect(built.hyper.customEndpoints).toEqual({
+      overrideEndpoints: { customBackendEndpoint: 'https://api.acme.test' },
+    });
+  });
+
+  it('adds nothing when the merchant set no endpoints', () => {
+    expect(descriptor(hyperswitchVault).hyper).not.toHaveProperty('customEndpoints');
+    expect(
+      withEndpoints({ overrideEndpoints: undefined, commonEndpoint: '' }).hyper
+    ).not.toHaveProperty('customEndpoints');
+  });
+});
+
+describe('vaultEndpointsOf', () => {
+  it('gives the vault the backend this SDK resolves from a commonEndpoint (host/api)', () => {
+    expect(
+      Flow.vaultEndpointsOf({ overrideEndpoints: undefined, commonEndpoint: 'https://proxy.example' })
+    ).toEqual({
+      commonEndpoint: undefined,
+      overrideEndpoints: {
+        customBackendEndpoint: 'https://proxy.example/api',
+        customLoggingEndpoint: 'https://proxy.example/api/logs/sdk',
+        customAssetEndpoint: undefined,
+      },
+    });
+  });
+
+  it('passes explicit overrides through unchanged', () => {
+    const overrideEndpoints = {
+      customBackendEndpoint: 'https://api.acme.test',
+      customLoggingEndpoint: 'https://logs.acme.test',
+      customAssetEndpoint: 'https://assets.acme.test',
+    };
+    expect(Flow.vaultEndpointsOf({ overrideEndpoints, commonEndpoint: undefined })).toEqual({
+      commonEndpoint: undefined,
+      overrideEndpoints,
+    });
+  });
+
+  it('is what reaches the descriptor', () => {
+    const built = Flow.descriptorOf(
+      'form_1',
+      'pk_snd_123',
+      undefined,
+      'SANDBOX',
+      hyperswitchVault,
+      undefined,
+      undefined,
+      Flow.vaultEndpointsOf({ overrideEndpoints: undefined, commonEndpoint: 'https://proxy.example' })
+    );
+    expect(built.hyper.customEndpoints).toEqual({
+      overrideEndpoints: {
+        customBackendEndpoint: 'https://proxy.example/api',
+        customLoggingEndpoint: 'https://proxy.example/api/logs/sdk',
+      },
+    });
+  });
+});
+
+describe('standingOf', () => {
+  it('reports as they are only statuses a host understands; the rest are reconciled', () => {
+    const tag = (status) => Flow.standingOf(status);
+    for (const done of ['succeeded', 'processing', 'requires_capture', 'partially_captured',
+      'partially_captured_and_capturable', 'partially_authorized_and_requires_capture',
+      'partially_captured_and_processing', 'requires_merchant_action']) {
+      expect(tag(done)).toBe('Done');
+    }
+    expect(tag('cancelled')).toBe('Cancelled');
+    expect(tag('failed')).toBe('Failed');
+    for (const notPaid of ['requires_customer_action', 'requires_payment_method', 'requires_confirmation', 'expired']) {
+      expect(tag(notPaid)).toBe('NotPaid');
+    }
+    for (const unclear of ['', 'Error', '{"status":"Error"}', 'conflicted', 'review', 'cancelled_post_capture']) {
+      expect(tag(unclear)).toBe('Unclear');
+    }
   });
 });
 
@@ -145,6 +255,42 @@ describe('outcomeOfReply', () => {
     });
   });
 
+  it('refuses a confirm that names a saved card when the form tokenized a new card', () => {
+    const outcome = Flow.outcomeOfReply(
+      reply({
+        status: 'success',
+        vaultType: 'hyperswitch',
+        data: { tokens: { payment_method_token: 'tok_new' } },
+      }),
+      'token_saved'
+    );
+    expect(outcome).toEqual({
+      TAG: 'Failed',
+      _0: { code: 'tokenization_failed', message: expect.any(String) },
+    });
+  });
+
+  it('refuses a tokenized CVC when no saved card is named to pay with', () => {
+    const outcome = Flow.outcomeOfReply(
+      reply({
+        status: 'success',
+        vaultType: 'hyperswitch',
+        data: { tokens: { payment_method_token: 'cvc_tok' }, savedCard: {} },
+      })
+    );
+    expect(outcome).toEqual({
+      TAG: 'Failed',
+      _0: { code: 'tokenization_failed', message: expect.any(String) },
+    });
+  });
+
+  it('still asks for input on a saved card whose CVC is incomplete', () => {
+    const result = errorResult('hyperswitch', 'validation_error', 'fix it');
+    expect(Flow.outcomeOfReply(reply({ ...result, data: { savedCard: {} } }), 'token_saved')).toBe(
+      'NeedsInput'
+    );
+  });
+
   it('asks for input when the fields are incomplete or invalid', () => {
     for (const code of ['validation_error', 'incomplete_field_set']) {
       expect(Flow.outcomeOfReply(reply(errorResult('hyperswitch', code, 'fix it')))).toBe(
@@ -206,9 +352,51 @@ describe('results', () => {
       code: 'validation_error',
       message: Flow.validationError.message,
     });
-    expect(Flow.errorJson(Flow.notReady)).toEqual({
+    expect(Flow.errorJson(Flow.sdkNotReady('No relay.'))).toEqual({
       code: 'sdk_not_ready',
-      message: Flow.notReady.message,
+      message: 'No relay.',
+    });
+  });
+
+  it('keeps the status of a failed or cancelled confirm, as the other widgets do', () => {
+    expect(
+      Flow.paymentOutcomeOf({
+        status: 'cancelled',
+        code: '',
+        message: '',
+        type_: '',
+      })
+    ).toEqual({
+      status: 'cancelled',
+      code: 'payment_cancelled',
+      message: expect.any(String),
+    });
+    expect(
+      Flow.paymentOutcomeOf({
+        status: 'failed',
+        code: 'IR_19',
+        message: 'Declined',
+        type_: 'card_error',
+      })
+    ).toEqual({
+      status: 'failed',
+      type: 'card_error',
+      code: 'IR_19',
+      message: 'Declined',
+    });
+    expect(Flow.paymentOutcomeOf({})).toEqual({
+      status: 'failed',
+      code: 'payment_failed',
+      message: expect.any(String),
+    });
+  });
+
+  it('reports an unknown outcome as a failure the merchant must check, typed unknown_outcome', () => {
+    expect(Flow.unknownOutcome).toEqual({
+      status: 'failed',
+      type: 'unknown_outcome',
+      code: 'unknown_outcome',
+      message: expect.any(String),
     });
   });
 

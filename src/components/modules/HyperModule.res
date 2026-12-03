@@ -5,6 +5,9 @@ type exitResultPayload = {
   @as("type") type_?: string,
   code?: string,
   message?: string,
+  /* A card form's confirm: the widgetConfirm attempt this result answers, so the host can
+     drop a late result of an earlier attempt instead of settling the current one with it. */
+  attempt?: int,
 }
 
 // Typed externals into the payments host's TurboModule access layer

@@ -1,3 +1,5 @@
+// First: marks this engine as an SDK engine for the vault's card fields (see the file).
+import './src/utility/config/sdkEngineFlag';
 import { AppRegistry } from 'react-native';
 import NewApp, { HeadlessApp } from './src/routes/Update';
 import { name as appName, headless } from './app.json';

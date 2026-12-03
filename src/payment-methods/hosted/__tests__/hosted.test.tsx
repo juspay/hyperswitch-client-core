@@ -280,6 +280,54 @@ describe('hosted payment methods: commands', () => {
   });
 });
 
+describe('hosted payment methods: what a tokenize reply carries', () => {
+  const routeResult = {
+    status: 'success',
+    vaultType: 'vgs',
+    data: {
+      tokens: {
+        card_number: 'tok_num',
+        card_cvc: 'tok_cvc',
+        expiration_date: '12/30',
+        route_extra: 'anything the route returned',
+      },
+      provider: { raw: 'response' },
+    },
+  } as any;
+
+  const tokenizeOn = async (overrides: Record<string, unknown>) => {
+    useMock({
+      tokenizeResult: routeResult,
+      fieldState: { empty: false, valid: true, touched: true },
+    });
+    const host = mockHost();
+    mountForm(host, overrides);
+    mountField(host, 'cardNumber');
+    mountField(host, 'cardExpiry');
+    mountField(host, 'cardCvc');
+    await waitFor(() => expect(host.form(FormEvent.Ready)).toHaveLength(1));
+    await act(async () => {
+      host.send({ rootTag: FORM_TAG, formId: FORM_ID, commandId: 'c1', name: 'tokenize' });
+    });
+    await waitFor(() => expect(host.replyTo('c1')).toBeDefined());
+    return host.replyTo('c1')!.result;
+  };
+
+  it("a paying form sends only the fields a confirm needs into the payments runtime", async () => {
+    expect(await tokenizeOn({ purpose: 'pay' })).toEqual({
+      status: 'success',
+      vaultType: 'vgs',
+      data: {
+        tokens: { card_number: 'tok_num', card_cvc: 'tok_cvc', expiration_date: '12/30' },
+      },
+    });
+  });
+
+  it("a saving form still answers the merchant's code with the whole result", async () => {
+    expect(await tokenizeOn({})).toEqual(routeResult);
+  });
+});
+
 describe('hosted payment methods: a form ends when its screen ends', () => {
   it('drops the form, blanks its fields and refuses to tokenize afterwards', async () => {
     const onTokenize = jest.fn();

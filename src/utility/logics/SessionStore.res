@@ -79,11 +79,17 @@ type listener = {sessionTag: int, handle: sessionEvent => unit}
 
 let listeners: array<listener> = []
 
-type sessionState = {switched: option<SdkTypes.paymentSessionConfig>, updating: bool}
+/* `revision` counts intent switches, including an update that keeps the same payment, and
+   changes at once (the widgets' props follow on a later render). */
+type sessionState = {
+  switched: option<SdkTypes.paymentSessionConfig>,
+  updating: bool,
+  revision: int,
+}
 
 let states: Dict.t<sessionState> = Dict.make()
 
-let idle = {switched: None, updating: false}
+let idle = {switched: None, updating: false, revision: 0}
 
 let stateOf = (~sessionTag: int) => states->Dict.get(sessionTag->Int.toString)->Option.getOr(idle)
 
@@ -107,7 +113,11 @@ let publish = (~sessionTag: int, event: sessionEvent) => {
     switch event {
     | IntentUpdating => {...current, updating: true}
     | IntentUpdateEnded => {...current, updating: false}
-    | IntentSwitched(config) => {switched: Some(config), updating: false}
+    | IntentSwitched(config) => {
+        switched: Some(config),
+        updating: false,
+        revision: current.revision + 1,
+      }
     },
   )
   listeners

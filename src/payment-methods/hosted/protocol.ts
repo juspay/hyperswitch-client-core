@@ -42,6 +42,9 @@ interface DescriptorBase {
 
 export interface FormDescriptor extends DescriptorBase {
   type: typeof SURFACE_TYPE_FORM;
+  /* "pay": opened by client-core's CardWidget; its tokenize replies carry only what a confirm
+     needs (payReply.ts). Absent: a saving form, whose replies are the whole result. */
+  purpose?: 'pay' | 'save';
   hyper: HyperswitchConfiguration;
   sdkAuthorization?: string;
   vaultDetails?: VaultDetails;

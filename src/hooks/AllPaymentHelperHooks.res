@@ -85,6 +85,7 @@ module RedirectionHooks = {
       ) => unit,
       ~headers,
       ~uri,
+      ~onUnsettled: option<PaymentConfirmTypes.error => unit>=?,
     ) => {
       try {
         let jsonResponse = await APIUtils.fetchApiWrapper(
@@ -97,7 +98,16 @@ module RedirectionHooks = {
         )
         let confirmResponse = jsonResponse->Utils.getDictFromJson
         let {nextAction, status, error} = itemToObjMapper(confirmResponse)
-        handleApiRes(~status, ~reUri=nextAction.redirectToUrl, ~error, ~nextAction)
+        /* A response without a payment status settles nothing: none at all (the request may
+           still have reached the server), a proxy's error body, a 200 {}, or an API error such
+           as IR_16 (the payment had already succeeded) or a server error. A caller that can
+           reconcile the payment gets it, with the error the response carried; without one, as
+           before. A decline carries the payment's status. */
+        let unsettled = jsonResponse == JSON.Encode.null || status == ""
+        switch (unsettled, onUnsettled) {
+        | (true, Some(reconcile)) => reconcile(error)
+        | _ => handleApiRes(~status, ~reUri=nextAction.redirectToUrl, ~error, ~nextAction)
+        }
       } catch {
       | _ => errorCallback(~errorMessage=defaultConfirmError, ~closeSDK=false, ())
       }
