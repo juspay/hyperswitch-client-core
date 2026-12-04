@@ -476,7 +476,11 @@ let useRedirectHook = () => {
       }
     }
 
-    redirectionHandler(~body, ~errorCallback, ~handleApiRes, ~headers, ~uri)->ignore
+    if PaymentUtils.isIntentCurrent(nativeProp) {
+      redirectionHandler(~body, ~errorCallback, ~handleApiRes, ~headers, ~uri)->ignore
+    } else {
+      errorCallback(~errorMessage=PaymentConfirmTypes.updateInProgressError, ~closeSDK=false, ())
+    }
   }
 }
 

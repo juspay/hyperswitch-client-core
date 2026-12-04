@@ -19,6 +19,7 @@ export interface Spec extends TurboModule {
     savedPaymentMethods: Array<CodegenTypes.UnsafeObject>,
     callback: (result: CodegenTypes.UnsafeObject) => void,
   ): void;
+  updateWalletSupport(rootTag: CodegenTypes.Int32, isSupported: boolean): void;
   exitHeadless(rootTag: CodegenTypes.Int32, result: PaymentExitResult): void;
 }
 

@@ -315,6 +315,20 @@ let getSessionCredentialsKey = (nativeProp: SdkTypes.nativeProp) =>
       "",
     )}`
 
+let isIntentCurrent = (nativeProp: SdkTypes.nativeProp) =>
+  switch nativeProp.sdkParams.sessionTag {
+  | None => true
+  | Some(sessionTag) =>
+    let state = SessionStore.stateOf(~sessionTag)
+    !state.updating &&
+    switch state.switched {
+    | Some(config) =>
+      getSessionCredentialsKey({...nativeProp, paymentSessionConfig: config}) ===
+        getSessionCredentialsKey(nativeProp)
+    | None => true
+    }
+  }
+
 let withSdkAuthorization = (
   nativeProp: SdkTypes.nativeProp,
   sdkAuthorization: string,

@@ -1,10 +1,12 @@
 open SdkTypes
 
+let updateIntentInitReturned = "UPDATE_INTENT_INIT_RETURNED"
 let updateIntentCompleteReturned = "UPDATE_INTENT_COMPLETE_RETURNED"
 
-let useUpdateIntentListener = () => {
+let useUpdateIntentListener = (~isPaying: option<unit => bool>=?, ()) => {
   let (nativeProp, setNativeProp) = React.useContext(NativePropContext.nativePropContext)
   let (_, setLoading) = React.useContext(LoadingContext.loadingContext)
+  let latestLoading = React.useContext(LoadingContext.latestContext)
   let (revision, setRevision) = React.useState(_ => 0)
 
   let nativePropRef = React.useRef(nativeProp)
@@ -12,6 +14,18 @@ let useUpdateIntentListener = () => {
     nativePropRef.current = nativeProp
     None
   }, [nativeProp])
+
+  let isPayingRef = React.useRef(isPaying)
+  isPayingRef.current = isPaying
+  let surfaceIsPaying = () =>
+    switch isPayingRef.current {
+    | Some(isPaying) => isPaying()
+    | None =>
+      switch latestLoading.current {
+      | ProcessingPayments | ProcessingPaymentsWithOverlay => true
+      | FillingDetails | PaymentSuccess | PaymentCancelled => false
+      }
+    }
 
   React.useEffect0(() => {
     // PMM sessions are vault-only (no PaymentIntent), so update-intent never
@@ -33,7 +47,7 @@ let useUpdateIntentListener = () => {
 
     switch nativeProp.sdkParams.sessionTag {
     | Some(sessionTag) if followsIntent =>
-      let unsubscribe = SessionStore.subscribe(~sessionTag, handle)
+      let unsubscribe = SessionStore.subscribe(~sessionTag, ~isPaying=surfaceIsPaying, handle)
       let state = SessionStore.stateOf(~sessionTag)
       let currentKey = PaymentUtils.getSessionCredentialsKey(nativeProp)
       switch state.switched {

@@ -266,6 +266,7 @@ type sdkState =
   | ExpressCheckoutWidget
   | CvcWidget
   | Headless
+  | WalletWidget
   | NoView
 
 // PMM surfaces run under their own React root (`hyperPMM` host mounting
@@ -308,6 +309,7 @@ let sdkStateToStrMapper = sdkState => {
   | ExpressCheckoutWidget => "EXPRESS_CHECKOUT_WIDGET"
   | CvcWidget => "CVC_WIDGET"
   | Headless => "HEADLESS"
+  | WalletWidget => "WALLET_WIDGET"
   | NoView => "NO_VIEW"
   }
 }
@@ -834,6 +836,7 @@ let parseSdkState = str =>
   | "expressCheckout" => ExpressCheckoutWidget
   | "cvcWidget" => CvcWidget
   | "headless" => Headless
+  | "walletWidget" => WalletWidget
   | _ => NoView
   }
 

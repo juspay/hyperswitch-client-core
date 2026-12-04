@@ -15,6 +15,7 @@ let make = (
   ~height=?,
   ~secureTextEntry=false,
   ~keyboardType=#default,
+  ~returnKeyType=#done,
   ~iconLeft: iconType=NoIcon,
   ~iconRight: iconType=NoIcon,
   ~multiline: bool=false,
@@ -212,6 +213,7 @@ let make = (
           testID=name
           secureTextEntry=showPass
           autoCapitalize=#none
+          returnKeyType
           multiline
           autoCorrect={false}
           clearTextOnFocus

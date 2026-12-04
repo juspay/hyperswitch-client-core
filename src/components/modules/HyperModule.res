@@ -5,6 +5,7 @@ type exitResultPayload = {
   @as("type") type_?: string,
   code?: string,
   message?: string,
+  attempt?: int,
 }
 
 // Typed externals into the payments host's TurboModule access layer

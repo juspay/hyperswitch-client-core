@@ -33,6 +33,7 @@ let useNotifyNotReady = () => {
 let useWidgetActions = (~confirmButtonData: GlobalConfirmButton.confirmButtonData) => {
   let (nativeProp, _) = React.useContext(NativePropContext.nativePropContext)
   let notifyNotReady = useNotifyNotReady()
+  let notify = useNotifyWidgetResult()
 
   let attempt = nativeProp.widgetConfirm->Option.map(c => c.attempt)->Option.getOr(-1)
   let credentialsKey = PaymentUtils.getSessionCredentialsKey(nativeProp)
@@ -47,7 +48,9 @@ let useWidgetActions = (~confirmButtonData: GlobalConfirmButton.confirmButtonDat
         switch confirmButtonData.credentialsKey {
         | Some(key) if key === credentialsKey =>
           handled.current = attempt
-          confirmButtonData.handlePress()
+          PaymentUtils.isIntentCurrent(nativeProp)
+            ? confirmButtonData.handlePress()
+            : notify(PaymentConfirmTypes.updateInProgressError)
         | Some(_) if held.current !== attempt =>
           held.current = attempt
           setHeldRender(render => render + 1)

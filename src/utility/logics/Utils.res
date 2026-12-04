@@ -410,7 +410,11 @@ type sdkAuthorizationData = {
 }
 
 let getSdkAuthorizationData = (sdkAuthorization: string) => {
-  let arrOfKeys = sdkAuthorization->Base64.decode->String.split(",")
+  let arrOfKeys = try {
+    sdkAuthorization->Base64.decode->String.split(",")
+  } catch {
+  | _ => []
+  }
 
   let getValueFromArrayOfKeys = (~keyName) => {
     let prefix = keyName ++ "="

@@ -9,6 +9,7 @@ let make = () => {
   let (cvcValue, setCvcValue) = React.useState(_ => "")
   let cvcValueRef = React.useRef("")
   let (isFocused, setIsFocused) = React.useState(_ => false)
+  let lastEmittedStatusRef = React.useRef("")
   let emitter = PaymentEvents.usePaymentEventEmitter()
   let localeObject = GetLocale.useGetLocalObj()
   let {component, dangerColor, primaryColor} = ThemebasedStyle.useThemeBasedStyle()
@@ -29,14 +30,21 @@ let make = () => {
   }
 
   let emitCvcStatusEvent = (~focused: bool, ~blur: bool) => {
-    emitter.emitCvcStatus(
-      ~event={
-        isCvcFocused: Some(focused),
-        isCvcBlur: Some(blur),
-        isCvcEmpty,
-        isCvcComplete,
-      },
-    )
+    let statusKey =
+      [focused, blur, isCvcEmpty, isCvcComplete]
+      ->Array.map(flag => flag ? "1" : "0")
+      ->Array.join("")
+    if lastEmittedStatusRef.current !== statusKey {
+      lastEmittedStatusRef.current = statusKey
+      emitter.emitCvcStatus(
+        ~event={
+          isCvcFocused: Some(focused),
+          isCvcBlur: Some(blur),
+          isCvcEmpty,
+          isCvcComplete,
+        },
+      )
+    }
   }
 
   let headlessModule = HeadlessCommon.makeHeadlessModule()
@@ -73,10 +81,10 @@ let make = () => {
     None
   }, [confirmAttempt])
 
-  React.useEffect1(_ => {
+  React.useEffect2(_ => {
     emitCvcStatusEvent(~focused=isFocused, ~blur=!isFocused)
     None
-  }, [cvcValue])
+  }, (cvcValue, isFocused))
 
   <View
     style={s({
@@ -93,6 +101,7 @@ let make = () => {
       placeholder={nativeProp.configuration.placeholder.cvv->Option.getOr(
         localeObject.cvcTextLabel,
       )}
+      returnKeyType=#done
       animateLabel={localeObject.cvcTextLabel}
       keyboardType=#"number-pad"
       enableCrossIcon=false
@@ -100,14 +109,8 @@ let make = () => {
       isValid={isCvcValid}
       secureTextEntry=true
       textColor={isCvcValid ? component.color : dangerColor}
-      onFocus={() => {
-        setIsFocused(_ => true)
-        emitCvcStatusEvent(~focused=true, ~blur=false)
-      }}
-      onBlur={() => {
-        setIsFocused(_ => false)
-        emitCvcStatusEvent(~focused=false, ~blur=true)
-      }}
+      onFocus={() => setIsFocused(_ => true)}
+      onBlur={() => setIsFocused(_ => false)}
       iconRight=?{nativeProp.configuration.paymentMethodLayout.savedMethodCustomization.cvcIcon ===
         Hidden
         ? None

@@ -541,7 +541,7 @@ let make = (
                   ~eventName=APPLE_PAY_PRESENT_FAIL_FROM_NATIVE,
                   (),
                 )
-              }, 5000)
+              }, 10000)
 
               WebKit.platform === #ios
                 ? HyperModule.launchApplePay(

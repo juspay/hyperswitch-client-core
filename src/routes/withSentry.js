@@ -15,7 +15,14 @@ const withSentry = Root =>
     if (dsn) {
       if (!sentryInitialised) {
         sentryInitialised = true
-        initiateSentry(dsn, process.env.SENTRY_ENV);
+        // SENTRY_ENABLE_NATIVE=false builds a JS-only Sentry client that never
+        // touches a native Sentry SDK, for bundles that run inside another app
+        // (the React Native wrapper). Unset or anything else keeps native Sentry.
+        initiateSentry(
+          dsn,
+          process.env.SENTRY_ENV,
+          process.env.SENTRY_ENABLE_NATIVE !== 'false',
+        );
       }
       return typeof sentryReactNative.wrap === 'function'
         ? sentryReactNative.wrap(Root)(props)
