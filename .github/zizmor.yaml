@@ -1,0 +1,11 @@
+# zizmor configuration: https://docs.zizmor.sh/configuration/
+# Every ignore below names why the finding cannot be fixed in the workflow itself.
+
+rules:
+  dangerous-triggers:
+    ignore:
+      # The review bot exists to answer "@hyperswitch-client-core-review-bot" comments on pull requests, so it
+      # needs issue_comment / pull_request_review_comment. Its only job runs when the commenter is an OWNER,
+      # MEMBER or COLLABORATOR, and it checks out PR branches from origin only (not fork heads).
+      # File-wide (no line) on purpose: this is the file's single trigger, and a line anchor would drift.
+      - review-bot.yml
