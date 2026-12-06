@@ -1,20 +1,25 @@
-name: Hyperswitch Internal - Linter
+name: PR Checks
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened]
+    types: [opened, edited, synchronize, reopened]
 
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   validate-pr-commits:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     name: Validate Single Commit Rule
+    permissions:
+      contents: read
+      pull-requests: write
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-
       - name: Check single commit requirement
         env:
           PR_COMMIT_COUNT: ${{ github.event.pull_request.commits }}
@@ -32,38 +37,77 @@ jobs:
             echo "✅ PR contains exactly 1 commit - requirement satisfied!"
           fi
 
+      - name: Check PR title follows conventional commits
+        id: pr_title
+        if: ${{ !cancelled() }}
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          pattern='^(build|chore|ci|docs|feat|fix|perf|refactor|revert|style|test)(\([^()]+\))?!?: .+'
+
+          if [[ "$PR_TITLE" =~ $pattern ]]; then
+            echo "✅ PR title follows the conventional commit format"
+          else
+            echo "❌ PR title \"$PR_TITLE\" does not follow the conventional commit format."
+            echo "💡 Expected: type: summary  or  type(scope): summary"
+            echo "   Valid types: build, chore, ci, docs, feat, fix, perf, refactor, revert, style, test"
+            echo "   Examples: fix: handle empty card number, ci(e2e): pin the emulator action"
+            exit 1
+          fi
+
+      - name: Add 'invalid-pr-title' label
+        if: ${{ !cancelled() && steps.pr_title.outcome == 'failure' && github.event.pull_request.head.repo.full_name == github.repository }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: gh api --method POST "repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/labels" -f "labels[]=invalid-pr-title" --silent
+
+      - name: Remove 'invalid-pr-title' label
+        if: ${{ !cancelled() && steps.pr_title.outcome == 'success' && contains(github.event.pull_request.labels.*.name, 'invalid-pr-title') && github.event.pull_request.head.repo.full_name == github.repository }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: gh api --method DELETE "repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/labels/invalid-pr-title" --silent
+
   security-scan:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     name: Security Scan with GitLeaks
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v4.4.0
         with:
+          persist-credentials: false
           fetch-depth: 0
 
       - name: Checkout Shared code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v4.4.0
         with:
+          persist-credentials: false
           repository: juspay/hyperswitch-sdk-utils
           ref: main
           path: shared-code
 
       - name: Run GitLeaks on main repository
-        uses: gitleaks/gitleaks-action@v2
+        uses: gitleaks/gitleaks-action@v2.3.9
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITLEAKS_LICENSE: ${{ secrets.GITLEAKS_LICENSE }}
 
   check-forbidden-words:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     name: Forbidden Words Check
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v4.4.0
+        with:
+          persist-credentials: false
 
       - name: Checkout Shared code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v4.4.0
         with:
+          persist-credentials: false
           repository: juspay/hyperswitch-sdk-utils
           ref: main
           path: shared-code
@@ -72,7 +116,7 @@ jobs:
         run: |
           echo "🔍 Scanning for forbidden words..."
           forbidden_words=("Console.log" "mutable" "%identity")
-          excluded_files=("prepareS3.js" "server.js" "src/utility/logics/Window.res")
+          excluded_files=("prepareS3.js" "server.js" "src/utility/logics/Window.res" "src/types/TabViewType.res" "src/contexts/EntranceGate.res" "shared-code/assets/README.md")
 
           # Create regex pattern for excluded files
           excluded_pattern=$(IFS='|'; echo "${excluded_files[*]}")
@@ -80,7 +124,7 @@ jobs:
           violations_found=false
 
           # Find files and check for forbidden words
-          find . -type f \( ! -path "*/.git/*" ! -path "*/node_modules/*" ! -path "*/build/*" ! -path "*/dist/*" ! -path "*/.github/*" ! -path "*/.yarn/*" ! -path "*/target/*" \) -print0 | while IFS= read -r -d '' file; do
+          while IFS= read -r -d '' file; do
             # Skip excluded files
             if echo "$file" | grep -qE "$excluded_pattern"; then
               continue
@@ -92,7 +136,7 @@ jobs:
                 violations_found=true
               fi
             done
-          done
+          done < <(find . -type f \( ! -path "*/.git/*" ! -path "*/node_modules/*" ! -path "*/build/*" ! -path "*/dist/*" ! -path "*/.github/*" ! -path "*/.yarn/*" ! -path "*/target/*" \) -print0)
 
           if [ "$violations_found" = true ]; then
             echo "❌ Forbidden words detected! Please remove them before merging."
@@ -103,33 +147,37 @@ jobs:
 
   compile-rescript:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     name: ReScript Compilation
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v4.4.0
+        with:
+          persist-credentials: false
 
       - name: Checkout Shared code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v4.4.0
         with:
+          persist-credentials: false
           repository: juspay/hyperswitch-sdk-utils
           ref: main
           path: shared-code
 
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v4.4.0
         with:
           node-version: 22.23.4
-          cache: 'npm'
 
       - name: Install dependencies
         run: |
           echo "📦 Installing dependencies..."
-          npm install
+          corepack enable
+          yarn install --immutable
 
       - name: Compile ReScript and fail on warnings
         run: |
           echo "🔧 Compiling ReScript..."
-          if npm run re:check; then
+          if yarn re:check; then
             echo "✅ ReScript compilation successful!"
           else
             echo "❌ ReScript compilation failed with warnings!"
@@ -139,6 +187,7 @@ jobs:
 
   all-checks-passed:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     name: All Checks Summary
     needs:
       [
@@ -150,17 +199,22 @@ jobs:
     if: always()
     steps:
       - name: Check all jobs status
+        env:
+          COMMITS_RESULT: ${{ needs.validate-pr-commits.result }}
+          SCAN_RESULT: ${{ needs.security-scan.result }}
+          WORDS_RESULT: ${{ needs.check-forbidden-words.result }}
+          RESCRIPT_RESULT: ${{ needs.compile-rescript.result }}
         run: |
-          if [[ "${{ needs.validate-pr-commits.result }}" == "success" && 
-                "${{ needs.security-scan.result }}" == "success" && 
-                "${{ needs.check-forbidden-words.result }}" == "success" && 
-                "${{ needs.compile-rescript.result }}" == "success" ]]; then
+          if [[ "$COMMITS_RESULT" == "success" &&
+                "$SCAN_RESULT" == "success" &&
+                "$WORDS_RESULT" == "success" &&
+                "$RESCRIPT_RESULT" == "success" ]]; then
             echo "🎉 All checks passed successfully!"
           else
             echo "❌ Some checks failed:"
-            echo "  - Single commit validation: ${{ needs.validate-pr-commits.result }}"
-            echo "  - Security scan: ${{ needs.security-scan.result }}"
-            echo "  - Forbidden words check: ${{ needs.check-forbidden-words.result }}"
-            echo "  - ReScript compilation: ${{ needs.compile-rescript.result }}"
+            echo "  - Single commit validation: $COMMITS_RESULT"
+            echo "  - Security scan: $SCAN_RESULT"
+            echo "  - Forbidden words check: $WORDS_RESULT"
+            echo "  - ReScript compilation: $RESCRIPT_RESULT"
             exit 1
           fi

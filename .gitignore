@@ -53,6 +53,8 @@ yarn-error.log
 # include if you are using yarn - don't use both npm and yarn
 *.lock
 !yarn.lock 
+# GitHub Actions dependency lockfile (gh actions-lock): pins every action to a commit SHA
+!.github/workflows/actions.lock
 *-lock.json
 
 # BUCK
