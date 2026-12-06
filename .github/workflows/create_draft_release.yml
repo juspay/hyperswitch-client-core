@@ -218,20 +218,19 @@ jobs:
           git checkout "$SHARED_CODE_BRANCH"
           cd ..
 
-      # The android and ios submodules have ssh remotes, and the token is not stored, so the token-bearing steps
-      # below fetch and push through https URLs. The build in between never sees the token.
+      # The android and ios submodules have ssh remotes, and the token is not stored. Both repos are public, so
+      # this step pulls over https without a token; only the push step below carries it, after the build.
       - name: Sync Android and iOS repos to main
         if: env.RELEASE_PERFORMED == 'true'
-        env:
-          PUSH_TOKEN: ${{ secrets.AUTORELEASE_PAT }}
         run: |
           for repo in android:hyperswitch-sdk-android ios:hyperswitch-sdk-ios; do
             dir="${repo%%:*}"
             git -C "$dir" checkout main
-            git -C "$dir" pull "https://x-access-token:${PUSH_TOKEN}@github.com/juspay/${repo#*:}.git" main
+            git -C "$dir" pull "https://github.com/juspay/${repo#*:}.git" main
           done
 
       - name: Build and Update Bundles
+        id: bundles
         if: env.RELEASE_PERFORMED == 'true'
         env:
           SENTRY_DSN: ${{ secrets.HYPERSWITCH_SENTRY_DSN }}
@@ -262,6 +261,7 @@ jobs:
 
           if ! git diff --staged --quiet; then
             git commit -m "chore(release): v${VERSION} Android Bundle update [skip ci]" -m "Built from ${CORE_COMMIT}"
+            echo "android=true" >> "$GITHUB_OUTPUT"
           fi
           cd ..
 
@@ -275,17 +275,35 @@ jobs:
 
           if ! git diff --staged --quiet; then
             git commit -m "chore(release): v${VERSION} iOS Bundle update [skip ci]" -m "Built from ${CORE_COMMIT}"
+            echo "ios=true" >> "$GITHUB_OUTPUT"
           fi
 
-      # Pushes main of each repo; nothing is sent when no bundle commit was made.
+      # Pushes main of each repo that got a new bundle commit; a repo with no bundle change is not pushed.
       - name: Push bundle updates
         if: env.RELEASE_PERFORMED == 'true'
         env:
           PUSH_TOKEN: ${{ secrets.AUTORELEASE_PAT }}
+          ANDROID_COMMITTED: ${{ steps.bundles.outputs.android }}
+          IOS_COMMITTED: ${{ steps.bundles.outputs.ios }}
         run: |
-          for repo in android:hyperswitch-sdk-android ios:hyperswitch-sdk-ios; do
-            git -C "${repo%%:*}" push "https://x-access-token:${PUSH_TOKEN}@github.com/juspay/${repo#*:}.git" main
+          failed=false
+          for repo in "android:hyperswitch-sdk-android:$ANDROID_COMMITTED" "ios:hyperswitch-sdk-ios:$IOS_COMMITTED"; do
+            IFS=':' read -r dir name committed <<< "$repo"
+            if [ "$committed" != "true" ]; then
+              echo "$name: no bundle change, skipping push"
+              continue
+            fi
+            if git -C "$dir" push "https://x-access-token:${PUSH_TOKEN}@github.com/juspay/${name}.git" main; then
+              echo "$name: bundle pushed"
+            else
+              echo "::error::$name: push to main was rejected"
+              failed=true
+            fi
           done
+
+          if [ "$failed" = true ]; then
+            exit 1
+          fi
 
       - name: Create draft GitHub Release
         if: env.RELEASE_PERFORMED == 'true'
