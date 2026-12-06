@@ -20,6 +20,7 @@ workflows:
     '.github/workflows/publish_android_release.yml':
         - 'actions/checkout@v4.4.0'
         - 'actions/setup-java@v4.9.1'
+        - 'actions/setup-node@v4.4.0'
         - 'gradle/actions@v4.4.3'
     '.github/workflows/review-bot.yml': []
 dependencies:

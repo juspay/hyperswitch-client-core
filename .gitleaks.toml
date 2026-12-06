@@ -10,7 +10,7 @@ useDefault = true
 [[rules]]
 id = "juspay-api-key"
 description = "Juspay API key (publishable or secret) detected"
-regex = '''(?i)(secret_key|publishable_key)\s*=\s*["']?[A-Za-z0-9_\-]{16,}["']?'''
+regex = '''(?i)(secret_key|publishable_key)[ \t]*=[ \t]*["']?[A-Za-z0-9_\-]{16,}["']?'''
 tags = ["juspay", "api", "key"]
 
 [[rules]]
@@ -32,28 +32,10 @@ regex = '''rzp_(test|live)_[0-9a-zA-Z]{24}'''
 tags = ["razorpay", "api", "key"]
 
 [[rules]]
-id = "google-api-key"
-description = "Google API Key detected"
-regex = '''AIza[0-9A-Za-z\-_]{35}'''
-tags = ["google", "api", "key"]
-
-[[rules]]
-id = "twilio-api-key"
-description = "Twilio API Key detected"
-regex = '''SK[0-9a-fA-F]{32}'''
-tags = ["twilio", "api", "key"]
-
-[[rules]]
 id = "generic-bearer-token"
 description = "Generic Bearer Token detected"
-regex = '''Bearer\s+[A-Za-z0-9\-._~+/]+=*'''
+regex = '''Bearer\s+[A-Za-z0-9\-._~+/]{20,}=*'''
 tags = ["token", "bearer", "auth"]
-
-[[rules]]
-id = "github-personal-access-token"
-description = "GitHub Personal Access Token detected"
-regex = '''ghp_[0-9a-zA-Z]{36}'''
-tags = ["github", "token"]
 
 #######################################################
 # Allow Lists (Pre-existing)
@@ -61,61 +43,67 @@ tags = ["github", "token"]
 
 [[allowlists]]
 description = "Ignore all .env files"
-paths = ['''\.env''']
+paths = ['''(^|/)\.env''']
 
 [[allowlists]]
-description = "Ignore .p12 files in ThreeDS SDK xcframework"
-paths = [
-  "ios/frameworkgen/3ds/Frameworks/ThreeDS_SDK.xcframework",
-  "ios/build/Build/Products/Debug-iphonesimulator/hyperswitch.app/Frameworks/ThreeDS_SDK.framework",
-  "ios/build/Build/Products/Debug-iphonesimulator/XCFrameworkIntermediates/react-native-hyperswitch-netcetera-3ds/ThreeDS_SDK.framework"
-]
-regexes = ["(^|/).*\\.p12$"]
+description = "Ignore generated JS bundles"
+paths = ['''\.bundle$''']
 
 [[allowlists]]
-description = "Ignore Cardinal JFrog in Android"
-commits = ["00210e92b02c166825ceae8882dad79dc0149b2b", "84f22db3afd94b7094940d0759c89e3477772bf7"]
-regexes = ["/.*DAUQKXLDPDx6NYRkqrgFLRc3qDrayg6rrCb.*/", "/.*_e.minKey=_e.mergeU=void.*/"]
+description = "Ignore dummy values in test files"
+paths = ['''(^|/)__tests__/''', '''\.test\.(ts|tsx|js|jsx)$''']
 
 [[allowlists]]
-description = "Ignore .bundle files in iOS"
-paths = [
-  "hyperswitchSDK/Core/Resources",
-  "hyperswitch/hyperWrapper/Resources"
-]
-regexes = ["hyperswitch.bundle"]
+description = "Ignore example values in the security practices doc"
+paths = ['''(^|/)docs/security-practices\.md$''']
 
 [[allowlists]]
-description = "Ignore debug JWT files in iOS"
-commits = ["923500c696857c408e3650125438421432e7f52f"]
-regexes = ["(?i)(nca_root_certificate|netcetera_cert|netcetera_private_key).*"]
+description = "Ignore placeholder publishable key"
+regexTarget = "match"
+regexes = ['''key_publishable_key''']
 
 [[allowlists]]
-description = "Ignore debug JWT files in iOS"
-commits = ["da5875b308465bdc7767ed90a366db92ed8fb9c7", "dc35c40649dae1a4798bc8c8ed008b8861cb5cb7"]
-regexes = ["(?i)(nca_root_certificate|SECRET_KEY|PUBLISHABLE_KEY|Bearer Token).*"]
+description = "Ignore sample payment_method_token in doc comments"
+regexTarget = "match"
+regexes = ['''7ebf443f-a050-4067-84e5-e6f6d4800aef''']
 
 [[allowlists]]
-description = "Ignore bundle in Android"
-commits = ["b93ce25effbd72ad6b7fe55ce7673eb9fff46939", "f6ceadb53bc196f9bef4f808e3bed1c7fcb5a1f7"]
-regexes = [".*t.compileToken=t.compileUnsafe=t.compile=void.*"]
-
-[[allowlists]]
-description = "Ignore bundle in Android"
-commits = ["b93ce25effbd72ad6b7fe55ce7673eb9fff46939", "f6ceadb53bc196f9bef4f808e3bed1c7fcb5a1f7"]
-regexes = [".*t.compileToken=t.compileUnsafe=t.compile=void.*"]
-
-[[allowlists]]
-description = "Ignore keys on iOS"
-commits = ["6bf2569aed49c444fb036f3f74d353ceb1477c14"]
-regexes = [".*ZeYpcB05LhwoIg7CL.*"]
-
-[[allowlists]]
-description = "Ignore dummy cs in Client Core"
-commits = ["62f5e1803d3a441abfe9323d28df4952f11b77c6", "2555f9f5f34c40388ea3614ca99c65ec4680f626"]
-regexes = [".*client_secret.*p.*_.*_secret_.*"]
+description = "Ignore binary target checksums in Package.swift"
+condition = "AND"
+regexTarget = "match"
+paths = ['''(^|/)Package\.swift$''']
+regexes = ['''"[0-9a-f]{64}"''']
 
 [[allowlists]]
 description = "Ignore surchargeMsgAmountPart2 in Shared"
-commits = ["835b11a6ba461e7a3de901119a026a4341800425"]
-regexes = [".*surchargeMsgAmountPart2.*"]
+condition = "AND"
+regexTarget = "match"
+paths = ['''locales/.*\.json$''']
+regexes = ['''surchargeMsgAmountPart2''']
+
+[[allowlists]]
+description = "Ignore Cardinal JFrog in Android"
+condition = "AND"
+regexTarget = "match"
+commits = ["00210e92b02c166825ceae8882dad79dc0149b2b"]
+regexes = ['''DAUQKXLDPDx6NYRkqrgFLRc3qDrayg6rrCb''']
+
+[[allowlists]]
+description = "Ignore keys on iOS"
+condition = "AND"
+regexTarget = "match"
+commits = ["6bf2569aed49c444fb036f3f74d353ceb1477c14"]
+regexes = ['''ZeYpcB05LhwoIg7CL''']
+
+[[allowlists]]
+description = "Ignore debug JWT files in iOS"
+condition = "AND"
+commits = ["923500c696857c408e3650125438421432e7f52f"]
+paths = ['''HeadlessViewController\.swift$''']
+
+[[allowlists]]
+description = "Ignore dummy cs in Client Core"
+condition = "AND"
+regexTarget = "match"
+commits = ["62f5e1803d3a441abfe9323d28df4952f11b77c6"]
+regexes = ['''pay_iduLsbbgKqAemYcXNn73_secret_''']

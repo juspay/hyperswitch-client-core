@@ -1,4 +1,4 @@
-name: Create Draft Release
+name: Release
 
 on:
   workflow_dispatch:
@@ -27,21 +27,18 @@ on:
         type: boolean
 
 permissions:
-  contents: write
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 jobs:
   release:
     runs-on: ubuntu-latest
-    env:
-      SENTRY_DSN: ${{ secrets.HYPERSWITCH_SENTRY_DSN }}
-      SENTRY_ENV: 'production'
-      HYPERSWITCH_PRODUCTION_URL: ${{ secrets.HYPERSWITCH_PRODUCTION_URL }}
-      HYPERSWITCH_INTEG_URL: ${{ secrets.HYPERSWITCH_INTEG_URL }}
-      HYPERSWITCH_SANDBOX_URL: ${{ secrets.HYPERSWITCH_SANDBOX_URL }}
-      HYPERSWITCH_LOGS_PATH: ${{ secrets.HYPERSWITCH_LOGS_PATH }}
-      PROD_ASSETS_END_POINT: ${{ secrets.PROD_ASSETS_END_POINT }}
-      SANDBOX_ASSETS_END_POINT: ${{ secrets.SANDBOX_ASSETS_END_POINT }}
-      INTEG_ASSETS_END_POINT: ${{ secrets.INTEG_ASSETS_END_POINT }}
+    timeout-minutes: 60
+    permissions:
+      contents: write
 
     steps:
       - name: Check Admin Permission
@@ -68,11 +65,20 @@ jobs:
               core.setFailed(`Failed to check permissions: ${error.message}`);
             }
 
+      - name: Check release token is configured
+        env:
+          RELEASE_TOKEN: ${{ secrets.AUTORELEASE_PAT }}
+        run: |
+          if [ -z "$RELEASE_TOKEN" ]; then
+            echo "::error::AUTORELEASE_PAT is not set. The release needs it to push to this repo and to the Android and iOS repos."
+            exit 1
+          fi
+
       - name: Checkout code
         uses: actions/checkout@v4.4.0
         with:
           fetch-depth: 0
-          token: ${{ secrets.AUTORELEASE_PAT || github.token }}
+          token: ${{ secrets.AUTORELEASE_PAT }}
           submodules: recursive
           # The token is not left in .git/config, where yarn install scripts could read it. The steps that push
           # pass it in an https URL instead (or to semantic-release as GIT_CREDENTIALS).
@@ -86,7 +92,7 @@ jobs:
       - name: Install Dependencies
         run: |
           corepack enable
-          yarn install
+          yarn install --immutable
 
       - name: Validate Custom Version Input
         if: github.event.inputs.versioning_type == 'custom'
@@ -113,19 +119,19 @@ jobs:
           fi
 
       - name: Capture Initial Version
-        run: echo "INITIAL_VERSION=$(jq -r .version package.json)" >> $GITHUB_ENV
+        run: echo "INITIAL_VERSION=$(jq -r .version package.json)" >> "$GITHUB_ENV"
 
       - name: Run Semantic Release (Auto Versioning)
         if: github.event.inputs.versioning_type == 'auto'
         env:
-          GIT_CREDENTIALS: x-access-token:${{ secrets.AUTORELEASE_PAT || github.token }}
-        run: npx semantic-release
+          GIT_CREDENTIALS: x-access-token:${{ secrets.AUTORELEASE_PAT }}
+        run: yarn semantic-release
 
       - name: Apply Custom Version
         if: github.event.inputs.versioning_type == 'custom'
         env:
           CUSTOM_VERSION: ${{ github.event.inputs.custom_version }}
-          PUSH_TOKEN: ${{ secrets.AUTORELEASE_PAT || github.token }}
+          PUSH_TOKEN: ${{ secrets.AUTORELEASE_PAT }}
         run: |
           echo "Applying custom version: $CUSTOM_VERSION"
 
@@ -146,17 +152,17 @@ jobs:
       - name: Check if Version Changed
         run: |
           CURRENT_VERSION=$(jq -r .version package.json)
-          echo "VERSION=$CURRENT_VERSION" >> $GITHUB_ENV
+          echo "VERSION=$CURRENT_VERSION" >> "$GITHUB_ENV"
           if [ "${INITIAL_VERSION}" = "$CURRENT_VERSION" ]; then
-            echo "RELEASE_PERFORMED=false" >> $GITHUB_ENV
+            echo "RELEASE_PERFORMED=false" >> "$GITHUB_ENV"
             echo "No new version was released"
           else
-            echo "RELEASE_PERFORMED=true" >> $GITHUB_ENV
+            echo "RELEASE_PERFORMED=true" >> "$GITHUB_ENV"
             echo "New version $CURRENT_VERSION was released"
           fi
 
       - name: Generate Release Notes
-        if: env.RELEASE_PERFORMED == 'true' && github.event.inputs.versioning_type == 'custom'
+        if: env.RELEASE_PERFORMED == 'true' && github.event.inputs.versioning_type == 'custom' && github.event.inputs.generate_release_notes == 'true'
         id: generate_notes
         run: |
           # Get the latest tag before the current one
@@ -171,19 +177,19 @@ jobs:
             echo "" >> release_notes.md
             
             # Generate commit list since last tag
-            git log --pretty=format:"- %s (%h)" --no-merges --invert-grep --grep="\[skip ci\]" $PREVIOUS_TAG..HEAD >> release_notes.md
+            git log --pretty=format:"- %s (%h)" --no-merges --invert-grep --grep="\[skip ci\]" "$PREVIOUS_TAG..HEAD" >> release_notes.md
             echo "" >> release_notes.md
             echo "" >> release_notes.md
             
             # Generate contributor list
             echo "### Contributors" >> release_notes.md
-            git log --pretty=format:"- @%an" $PREVIOUS_TAG..HEAD | sort -u >> release_notes.md
+            git log --pretty=format:"- @%an" "$PREVIOUS_TAG..HEAD" | sort -u >> release_notes.md
             echo "" >> release_notes.md
             
             # Statistics
             echo "### Statistics" >> release_notes.md
-            echo "- Commits: $(git rev-list --count $PREVIOUS_TAG..HEAD)" >> release_notes.md
-            echo "- Changed files: $(git diff --name-only $PREVIOUS_TAG..HEAD | wc -l)" >> release_notes.md
+            echo "- Commits: $(git rev-list --count "$PREVIOUS_TAG..HEAD")" >> release_notes.md
+            echo "- Changed files: $(git diff --name-only "$PREVIOUS_TAG..HEAD" | wc -l)" >> release_notes.md
             
             echo "**Full Changelog**: https://github.com/${GITHUB_REPOSITORY}/compare/$PREVIOUS_TAG...v$CURRENT_VERSION" >> release_notes.md
           else
@@ -191,11 +197,12 @@ jobs:
           fi
 
           # Save release notes to environment
+          DELIMITER="EOF_$(openssl rand -hex 16)"
           {
-            echo 'RELEASE_NOTES<<EOF'
+            echo "RELEASE_NOTES<<$DELIMITER"
             cat release_notes.md
-            echo 'EOF'
-          } >> $GITHUB_ENV
+            echo "$DELIMITER"
+          } >> "$GITHUB_ENV"
 
       - name: Update Submodules to Latest
         if: env.RELEASE_PERFORMED == 'true'
@@ -210,12 +217,13 @@ jobs:
           cd shared-code
           git checkout "$SHARED_CODE_BRANCH"
           cd ..
+
       # The android and ios submodules have ssh remotes, and the token is not stored, so the token-bearing steps
       # below fetch and push through https URLs. The build in between never sees the token.
       - name: Sync Android and iOS repos to main
         if: env.RELEASE_PERFORMED == 'true'
         env:
-          PUSH_TOKEN: ${{ secrets.AUTORELEASE_PAT || github.token }}
+          PUSH_TOKEN: ${{ secrets.AUTORELEASE_PAT }}
         run: |
           for repo in android:hyperswitch-sdk-android ios:hyperswitch-sdk-ios; do
             dir="${repo%%:*}"
@@ -226,11 +234,22 @@ jobs:
       - name: Build and Update Bundles
         if: env.RELEASE_PERFORMED == 'true'
         env:
+          SENTRY_DSN: ${{ secrets.HYPERSWITCH_SENTRY_DSN }}
+          SENTRY_ENV: 'production'
+          HYPERSWITCH_PRODUCTION_URL: ${{ secrets.HYPERSWITCH_PRODUCTION_URL }}
+          HYPERSWITCH_INTEG_URL: ${{ secrets.HYPERSWITCH_INTEG_URL }}
+          HYPERSWITCH_SANDBOX_URL: ${{ secrets.HYPERSWITCH_SANDBOX_URL }}
+          HYPERSWITCH_LOGS_PATH: ${{ secrets.HYPERSWITCH_LOGS_PATH }}
+          PROD_ASSETS_END_POINT: ${{ secrets.PROD_ASSETS_END_POINT }}
+          SANDBOX_ASSETS_END_POINT: ${{ secrets.SANDBOX_ASSETS_END_POINT }}
+          INTEG_ASSETS_END_POINT: ${{ secrets.INTEG_ASSETS_END_POINT }}
           GIT_AUTHOR_NAME: github-actions[bot]
           GIT_AUTHOR_EMAIL: github-actions[bot]@users.noreply.github.com
           GIT_COMMITTER_NAME: github-actions[bot]
           GIT_COMMITTER_EMAIL: github-actions[bot]@users.noreply.github.com
         run: |
+          CORE_COMMIT="${GITHUB_REPOSITORY}@$(git rev-parse HEAD)"
+
           # Build bundles in parallel
           yarn re:build
 
@@ -242,7 +261,7 @@ jobs:
           git add ./app/src/main/assets/hyperswitch.bundle
 
           if ! git diff --staged --quiet; then
-            git commit -m "chore(release): v${VERSION} Android Bundle update [skip ci]"
+            git commit -m "chore(release): v${VERSION} Android Bundle update [skip ci]" -m "Built from ${CORE_COMMIT}"
           fi
           cd ..
 
@@ -255,28 +274,37 @@ jobs:
           git add ./hyperswitchSDK/Core/Resources/hyperswitch.bundle
 
           if ! git diff --staged --quiet; then
-            git commit -m "chore(release): v${VERSION} iOS Bundle update [skip ci]"
+            git commit -m "chore(release): v${VERSION} iOS Bundle update [skip ci]" -m "Built from ${CORE_COMMIT}"
           fi
 
       # Pushes main of each repo; nothing is sent when no bundle commit was made.
       - name: Push bundle updates
         if: env.RELEASE_PERFORMED == 'true'
         env:
-          PUSH_TOKEN: ${{ secrets.AUTORELEASE_PAT || github.token }}
+          PUSH_TOKEN: ${{ secrets.AUTORELEASE_PAT }}
         run: |
           for repo in android:hyperswitch-sdk-android ios:hyperswitch-sdk-ios; do
             git -C "${repo%%:*}" push "https://x-access-token:${PUSH_TOKEN}@github.com/juspay/${repo#*:}.git" main
           done
 
-      # - name: Create GitHub Release
-      #   if: env.RELEASE_PERFORMED == 'true' && github.event.inputs.versioning_type == 'custom'
-      #   uses: actions/create-release@v1
-      #   env:
-      #     GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      #   with:
-      #     tag_name: v${{ env.VERSION }}
-      #     release_name: Release v${{ env.VERSION }}
-      #     body: |
-      #       ${{ env.RELEASE_NOTES || format('## Release v{0}\n\nThis release was created using custom versioning.\n\n### What''s Changed\n- Updated Android bundle to v{0}\n- Updated iOS bundle to v{0}\n\nFor more details, please check the commit history.', env.VERSION) }}
-      #     draft: true
-      #     prerelease: ${{ contains(env.VERSION, '-alpha') || contains(env.VERSION, '-beta') || contains(env.VERSION, '-rc') || contains(env.VERSION, '-dev') }}
+      - name: Create draft GitHub Release
+        if: env.RELEASE_PERFORMED == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ANDROID_ASSET="$RUNNER_TEMP/hyperswitch-android-v${VERSION}.bundle"
+          IOS_ASSET="$RUNNER_TEMP/hyperswitch-ios-v${VERSION}.bundle"
+          cp android/app/src/main/assets/hyperswitch.bundle "$ANDROID_ASSET"
+          cp ios/hyperswitchSDK/Core/Resources/hyperswitch.bundle "$IOS_ASSET"
+
+          ARGS=(--repo "$GITHUB_REPOSITORY" --title "v${VERSION}" --verify-tag --draft)
+          if [ -f release_notes.md ]; then
+            ARGS+=(--notes-file release_notes.md)
+          else
+            ARGS+=(--generate-notes)
+          fi
+          if [[ "$VERSION" == *-* ]]; then
+            ARGS+=(--prerelease)
+          fi
+
+          gh release create "v${VERSION}" "$ANDROID_ASSET" "$IOS_ASSET" "${ARGS[@]}"
