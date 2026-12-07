@@ -1,12 +1,12 @@
 [submodule "ios"]
 	path = ios
-	url = git@github.com:juspay/hyperswitch-sdk-ios.git
+	url = https://github.com/juspay/hyperswitch-sdk-ios.git
 	branch = main
 [submodule "android"]
 	path = android
-	url = git@github.com:juspay/hyperswitch-sdk-android.git
+	url = https://github.com/juspay/hyperswitch-sdk-android.git
 	branch = main
 [submodule "shared-code"]
 	path = shared-code
-	url = git@github.com:juspay/hyperswitch-sdk-utils.git
+	url = https://github.com/juspay/hyperswitch-sdk-utils.git
 	branch = main

@@ -75,7 +75,7 @@ type sessionEvent =
   | IntentUpdateEnded
   | IntentSwitched(SdkTypes.paymentSessionConfig)
 
-type listener = {sessionTag: int, handle: sessionEvent => unit}
+type listener = {sessionTag: int, handle: sessionEvent => unit, isPaying: unit => bool}
 
 let listeners: array<listener> = []
 
@@ -89,8 +89,11 @@ let stateOf = (~sessionTag: int) => states->Dict.get(sessionTag->Int.toString)->
 
 let forget = (~sessionTag: int) => states->Dict.delete(sessionTag->Int.toString)
 
-let subscribe = (~sessionTag: int, handle: sessionEvent => unit) => {
-  let listener = {sessionTag, handle}
+let isPaying = (~sessionTag: int) =>
+  listeners->Array.some(listener => listener.sessionTag === sessionTag && listener.isPaying())
+
+let subscribe = (~sessionTag: int, ~isPaying: unit => bool, handle: sessionEvent => unit) => {
+  let listener = {sessionTag, handle, isPaying}
   listeners->Array.push(listener)
   () => {
     let index = listeners->Array.indexOf(listener)

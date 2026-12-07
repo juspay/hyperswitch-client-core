@@ -9,6 +9,8 @@ type sentryInitArg = {
   tracePropagationTargets?: array<string>,
   replaysSessionSampleRate?: float,
   replaysOnErrorSampleRate?: float,
+  enableNative?: bool,
+  autoInitializeNativeSdk?: bool,
 }
 
 type fallbackArg = {
@@ -29,6 +31,7 @@ type module_ = {
   wrap: React.element => React.element,
   flush: unit => Promise.t<unit>,
   close: unit => Promise.t<unit>,
+  setTag: (string, string) => unit,
 }
 
 @val external require: string => module_ = "require"
@@ -48,6 +51,7 @@ let sentryReactNative = switch try {
     wrap: component => component,
     flush: () => Promise.resolve(),
     close: () => Promise.resolve(),
+    setTag: (_, _) => (),
   }
 }
 
@@ -71,7 +75,7 @@ module ErrorBoundary = {
   }
 }
 
-let initiateSentry = (~dsn: option<string>, ~environment: string) => {
+let initiateSentry = (~dsn: option<string>, ~environment: string, ~enableNative: bool) => {
   try {
     let integrations =
       ReactNative.Platform.os === #web
@@ -88,8 +92,23 @@ let initiateSentry = (~dsn: option<string>, ~environment: string) => {
         environment,
         integrations,
         tracesSampleRate: 1.0,
+        enableNative: ?(enableNative ? None : Some(false)),
+        autoInitializeNativeSdk: ?(enableNative ? None : Some(false)),
       })
     | None => ()
+    }
+  } catch {
+  | _ => ()
+  }
+}
+
+let setPaymentTags = (~paymentId: string, ~publishableKey: string) => {
+  try {
+    if paymentId !== "" {
+      sentryReactNative.setTag("payment_id", paymentId)
+    }
+    if publishableKey !== "" {
+      sentryReactNative.setTag("publishable_key", publishableKey)
     }
   } catch {
   | _ => ()

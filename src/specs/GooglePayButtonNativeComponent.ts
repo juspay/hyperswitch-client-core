@@ -8,6 +8,6 @@ export interface NativeProps extends ViewProps {
   borderRadius?: CodegenTypes.Float;
 }
 
-export default codegenNativeComponent<NativeProps>('GooglePayButton', {
+export default codegenNativeComponent<NativeProps>('HyperswitchGooglePayButton', {
   excludedPlatforms: ['iOS'],
 }) as HostComponent<NativeProps>;

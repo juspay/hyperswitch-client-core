@@ -18,12 +18,8 @@ module Runner = {
       try SessionStore.publish(~sessionTag, event) catch {
       | _ => ()
       }
-    let reply = payload =>
-      HyperModule.onUpdateIntentEvent(
-        prefetchTag,
-        UpdateIntentHook.updateIntentCompleteReturned,
-        payload,
-      )
+    let reply = (eventType, payload: HyperModule.exitResultPayload) =>
+      HyperModule.onUpdateIntentEvent(prefetchTag, eventType, {...payload, attempt})
 
     let generation = React.useRef(0)
     let updating = React.useRef(false)
@@ -38,8 +34,20 @@ module Runner = {
       let mine = generation.current
       switch phase {
       | Some(UpdateIntentInit) =>
-        updating.current = true
-        broadcast(IntentUpdating)
+        if SessionStore.isPaying(~sessionTag) {
+          reply(
+            UpdateIntentHook.updateIntentInitReturned,
+            {
+              status: "failed",
+              code: "PAYMENT_IN_PROGRESS",
+              message: "A payment is in progress; update the intent after it completes",
+            },
+          )
+        } else {
+          updating.current = true
+          broadcast(IntentUpdating)
+          reply(UpdateIntentHook.updateIntentInitReturned, {status: "success"})
+        }
       | Some(UpdateIntentCancelled) => endUpdate()
       | Some(UpdateIntentComplete) =>
         let entry = SessionStore.refresh(~key, ~fetchers)
@@ -61,7 +69,7 @@ module Runner = {
           if generation.current === mine {
             updating.current = false
             broadcast(event)
-            reply(result)
+            reply(UpdateIntentHook.updateIntentCompleteReturned, result)
           }
         })
         ->ignore

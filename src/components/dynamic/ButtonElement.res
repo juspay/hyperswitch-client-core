@@ -272,7 +272,7 @@ let make = (
               ~paymentExperience=paymentMethodData.payment_experience,
               (),
             )
-          }, 5000)
+          }, 10000)
 
           HyperModule.launchApplePay(
             [

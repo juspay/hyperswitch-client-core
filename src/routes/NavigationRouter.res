@@ -252,6 +252,7 @@ let make = () => {
       | ExpressCheckoutWidget => <ExpressCheckoutWidget />
       | CvcWidget => <CvcWidget />
       | Headless
+      | WalletWidget
       | NoView => React.null
       }}
     </DynamicFieldsContext>

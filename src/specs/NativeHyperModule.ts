@@ -23,6 +23,7 @@ export type PaymentExitResult = {
   type?: string;
   code?: string;
   message?: string;
+  attempt?: CodegenTypes.Int32;
 };
 
 export interface Spec extends TurboModule {
@@ -69,6 +70,16 @@ export interface Spec extends TurboModule {
     rootTag: CodegenTypes.Int32,
     eventType: string,
     payload: CodegenTypes.UnsafeObject,
+  ): void;
+  /* A tapped payment method message action; separate from payment events. `paymentMethodType`
+     is "" when the shown text is the payment method's message; `index` is the segment's
+     position in that message's `value`. */
+  emitMessageAction(
+    rootTag: CodegenTypes.Int32,
+    paymentMethod: string,
+    paymentMethodType: string,
+    index: CodegenTypes.Int32,
+    text: string,
   ): void;
   onUpdateIntentEvent(
     rootTag: CodegenTypes.Int32,

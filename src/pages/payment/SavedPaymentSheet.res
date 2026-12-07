@@ -541,7 +541,7 @@ let make = (
                   ~eventName=APPLE_PAY_PRESENT_FAIL_FROM_NATIVE,
                   (),
                 )
-              }, 5000)
+              }, 10000)
 
               WebKit.platform === #ios
                 ? HyperModule.launchApplePay(
@@ -767,12 +767,25 @@ let make = (
     </View>
     {showDisclaimer && hasCvcInput
       ? <View style={s({paddingHorizontal: 2.->dp})}>
-          // <Space />
+          <Space />
           <ClickableTextElement
             disabled={false}
             initialIconName="checkboxClicked"
             updateIconName=Some("checkboxNotClicked")
             text={localeObj.cardTermsPart1 ++ merchantName ++ localeObj.cardTermsPart2}
+            // As on web, the card message's custom text replaces the terms label.
+            label=?{PaymentMethodMessage.customContent(
+              nativeProp.configuration.paymentMethodsConfig,
+              ~paymentMethod="card",
+              ~paymentMethodType="",
+            )->Option.map(content =>
+              <PaymentMethodMessage.Content
+                paymentMethod="card"
+                content
+                textType=TextWrapper.ModalText
+                overrideStyle=Some(s({flex: 1.}))
+              />
+            )}
             isSelected={isSaveCardCheckboxSelected}
             setIsSelected={setSaveCardChecboxSelected}
             textType={TextWrapper.ModalText}

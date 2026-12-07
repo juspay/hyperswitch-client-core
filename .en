@@ -19,6 +19,7 @@ PROFILE_ID=
 # Profile and monitoring configuration
 SENTRY_DSN=
 SENTRY_ENV=
+SENTRY_ENABLE_NATIVE=
 
 # ClickToPay SDK configuration
 CTP_CUSTOMER_ID=

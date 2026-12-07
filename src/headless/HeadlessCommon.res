@@ -112,10 +112,10 @@ let handleDefaultPaymentFlows = (
       ~apiLogType=None,
       ~data=JSON.Encode.null,
       ~publishableKey=nativeProp.hyperswitchConfig.publishableKey,
-      ~paymentId="",
+      ~paymentId=nativeProp.paymentSessionConfig.paymentId,
       ~paymentMethod=None,
       ~paymentExperience=None,
-      ~timestamp=0.,
+      ~timestamp=Date.now(),
       ~latency=0.,
       ~version=nativeProp.sdkParams.sdkVersion,
       (),
@@ -144,10 +144,10 @@ let handleDefaultPaymentFlows = (
       ~apiLogType=None,
       ~data=JSON.Encode.null,
       ~publishableKey=nativeProp.hyperswitchConfig.publishableKey,
-      ~paymentId="",
+      ~paymentId=nativeProp.paymentSessionConfig.paymentId,
       ~paymentMethod=None,
       ~paymentExperience=None,
-      ~timestamp=0.,
+      ~timestamp=Date.now(),
       ~latency=0.,
       ~version=nativeProp.sdkParams.sdkVersion,
       (),
@@ -176,10 +176,10 @@ let handleDefaultPaymentFlows = (
       ~apiLogType=None,
       ~data=JSON.Encode.null,
       ~publishableKey=nativeProp.hyperswitchConfig.publishableKey,
-      ~paymentId="",
+      ~paymentId=nativeProp.paymentSessionConfig.paymentId,
       ~paymentMethod=None,
       ~paymentExperience=None,
-      ~timestamp=0.,
+      ~timestamp=Date.now(),
       ~latency=0.,
       ~version=nativeProp.sdkParams.sdkVersion,
       (),
@@ -305,34 +305,40 @@ let handleApiRes = (
   }
 }
 
-let confirmCall = async (headlessModule, body, nativeProp, sdkAuthorization) => {
-  let res = await confirmAPICall(nativeProp, body, sdkAuthorization)
-  let confirmRes =
-    res
-    ->Option.getOr(JSON.Encode.null)
-    ->Utils.getDictFromJson
-    ->PaymentConfirmTypes.itemToObjMapper
+let confirmCall = async (headlessModule, body, nativeProp, sdkAuthorization) =>
+  if !PaymentUtils.isIntentCurrent(nativeProp) {
+    headlessModule.exitHeadless(
+      nativeProp.rootTag,
+      PaymentConfirmTypes.updateInProgressError->HyperModule.resStatusPayload,
+    )
+  } else {
+    let res = await confirmAPICall(nativeProp, body, sdkAuthorization)
+    let confirmRes =
+      res
+      ->Option.getOr(JSON.Encode.null)
+      ->Utils.getDictFromJson
+      ->PaymentConfirmTypes.itemToObjMapper
 
-  let {nextAction, status, error} = confirmRes
+    let {nextAction, status, error} = confirmRes
 
-  let responseCallback = (~status) => {
-    headlessModule.exitHeadless(nativeProp.rootTag, status->HyperModule.resStatusPayload)
+    let responseCallback = (~status) => {
+      headlessModule.exitHeadless(nativeProp.rootTag, status->HyperModule.resStatusPayload)
+    }
+
+    let errorCallback = (~errorMessage) => {
+      headlessModule.exitHeadless(nativeProp.rootTag, errorMessage->HyperModule.resStatusPayload)
+    }
+
+    handleApiRes(
+      ~nativeProp,
+      ~status,
+      ~reUri=nextAction.redirectToUrl,
+      ~error,
+      ~nextAction,
+      ~responseCallback,
+      ~errorCallback,
+    )
   }
-
-  let errorCallback = (~errorMessage) => {
-    headlessModule.exitHeadless(nativeProp.rootTag, errorMessage->HyperModule.resStatusPayload)
-  }
-
-  handleApiRes(
-    ~nativeProp,
-    ~status,
-    ~reUri=nextAction.redirectToUrl,
-    ~error,
-    ~nextAction,
-    ~responseCallback,
-    ~errorCallback,
-  )
-}
 
 // Standalone card confirm: builds the confirm body and calls the API.
 // Used by both HeadlessTask (via processRequest) and CvcWidget (via confirmPayment event).
@@ -570,7 +576,9 @@ let processRequest = async (
         )
       }
     | APPLE_PAY =>
+      let timedOut = ref(false)
       let timerId = setTimeout(() => {
+        timedOut := true
         logWrapper(
           ~logType=DEBUG,
           ~eventName=APPLE_PAY_PRESENT_FAIL_FROM_NATIVE,
@@ -586,10 +594,10 @@ let processRequest = async (
           ~apiLogType=None,
           ~data=JSON.Encode.null,
           ~publishableKey=nativeProp.hyperswitchConfig.publishableKey,
-          ~paymentId="",
+          ~paymentId=nativeProp.paymentSessionConfig.paymentId,
           ~paymentMethod=None,
           ~paymentExperience=None,
-          ~timestamp=0.,
+          ~timestamp=Date.now(),
           ~latency=0.,
           ~version=nativeProp.sdkParams.sdkVersion,
           (),
@@ -598,12 +606,14 @@ let processRequest = async (
           nativeProp.rootTag,
           getDefaultError->HyperModule.resStatusPayload,
         )
-      }, 5000)
+      }, 10000)
       let applePayCallback = async var => {
-        try {
-          confirmApplePay(headlessModule, var, data, nativeProp)
-        } catch {
-        | _ => confirmApplePay(headlessModule, var, data, nativeProp)
+        if !timedOut.contents {
+          try {
+            confirmApplePay(headlessModule, var, data, nativeProp)
+          } catch {
+          | _ => confirmApplePay(headlessModule, var, data, nativeProp)
+          }
         }
       }
       HyperModule.launchApplePay(
@@ -633,10 +643,10 @@ let processRequest = async (
             ~apiLogType=None,
             ~data=JSON.Encode.null,
             ~publishableKey=nativeProp.hyperswitchConfig.publishableKey,
-            ~paymentId="",
+            ~paymentId=nativeProp.paymentSessionConfig.paymentId,
             ~paymentMethod=None,
             ~paymentExperience=None,
-            ~timestamp=0.,
+            ~timestamp=Date.now(),
             ~latency=0.,
             ~version=nativeProp.sdkParams.sdkVersion,
             (),

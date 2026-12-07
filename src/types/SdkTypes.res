@@ -219,9 +219,7 @@ type walletButtonsConfiguration = {
   payPal: payPalConfiguration,
 }
 
-type displayMode = [#default_sdk_message | #custom_message | #hidden]
-type customMessage = {value: option<string>, displayMode: displayMode}
-type paymentMethodConfig = {paymentMethod: string, message: customMessage}
+type paymentMethodConfig = PaymentMessageTypes.paymentMethodConfig
 
 type configurationType = {
   appearance: appearance,
@@ -268,6 +266,7 @@ type sdkState =
   | ExpressCheckoutWidget
   | CvcWidget
   | Headless
+  | WalletWidget
   | NoView
 
 // PMM surfaces run under their own React root (`hyperPMM` host mounting
@@ -310,6 +309,7 @@ let sdkStateToStrMapper = sdkState => {
   | ExpressCheckoutWidget => "EXPRESS_CHECKOUT_WIDGET"
   | CvcWidget => "CVC_WIDGET"
   | Headless => "HEADLESS"
+  | WalletWidget => "WALLET_WIDGET"
   | NoView => "NO_VIEW"
   }
 }
@@ -807,21 +807,7 @@ let parseConfigurationDict = (configObj: Dict.t<JSON.t>, displayPayButton) => {
     | _ => Hidden
     },
     alwaysSendCustomerAcceptance: getBool(configObj, "alwaysSendCustomerAcceptance", false),
-    paymentMethodsConfig: configObj
-    ->Dict.get("paymentMethodsConfig")
-    ->Option.flatMap(JSON.Decode.array)
-    ->Option.getOr([])
-    ->Array.filterMap(item =>
-      item
-      ->JSON.Decode.object
-      ->Option.map(obj => {
-        paymentMethod: getString(obj, "paymentMethod", ""),
-        message: switch getOptionString(obj, "message") {
-        | Some(str) => {value: Some(str), displayMode: #custom_message}
-        | None => {value: None, displayMode: #default_sdk_message}
-        },
-      })
-    ),
+    paymentMethodsConfig: PaymentMessageUtils.readConfigs(configObj),
     opensCardScannerAutomatically: getBool(configObj, "opensCardScannerAutomatically", false),
     paymentMethodOrder: configObj
     ->Dict.get("paymentMethodOrder")
@@ -850,6 +836,7 @@ let parseSdkState = str =>
   | "expressCheckout" => ExpressCheckoutWidget
   | "cvcWidget" => CvcWidget
   | "headless" => Headless
+  | "walletWidget" => WalletWidget
   | _ => NoView
   }
 

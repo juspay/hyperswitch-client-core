@@ -22,6 +22,7 @@ env:
 jobs:
   agent:
     runs-on: self-hosted
+    timeout-minutes: 60
     if: |
       (github.event_name == 'pull_request_review_comment' || github.event.issue.pull_request) &&
       contains(github.event.comment.body, '@hyperswitch-client-core-review-bot') &&
@@ -30,14 +31,17 @@ jobs:
     steps:
       - name: Resolve context
         id: context
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REVIEW_PR_NUMBER: ${{ github.event.pull_request.number }}
+          ISSUE_PR_NUMBER: ${{ github.event.issue.number }}
         run: |
-          EVENT_NAME="${{ github.event_name }}"
           if [ "$EVENT_NAME" == "pull_request_review_comment" ]; then
-            PR_NUMBER="${{ github.event.pull_request.number }}"
+            PR_NUMBER="$REVIEW_PR_NUMBER"
           else
-            PR_NUMBER="${{ github.event.issue.number }}"
+            PR_NUMBER="$ISSUE_PR_NUMBER"
           fi
-          echo "pr_number=$PR_NUMBER" >> $GITHUB_OUTPUT
+          echo "pr_number=$PR_NUMBER" >> "$GITHUB_OUTPUT"
           echo "Resolved — PR: #$PR_NUMBER"
 
       - name: Sync review skill from spec repo
@@ -59,7 +63,7 @@ jobs:
         run: |
           cd "$SOURCE_REPO_LOCAL"
           git fetch origin
-          BRANCH=$(gh pr view $PR_NUMBER --repo $SOURCE_REPO --json headRefName --jq '.headRefName')
+          BRANCH=$(gh pr view "$PR_NUMBER" --repo "$SOURCE_REPO" --json headRefName --jq '.headRefName')
           git checkout "$BRANCH" && git pull origin "$BRANCH"
           echo "Checked out PR branch: $BRANCH"
 
