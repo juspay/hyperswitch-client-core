@@ -63,7 +63,7 @@ let make = (
   | (Some(cardNumberConfig), Some(cardExpiryMonthConfig), Some(cardExpiryYearConfig)) => {
       let (nativeProp, _) = React.useContext(NativePropContext.nativePropContext)
       let {eligibilityStatus} = React.useContext(DynamicFieldsContext.dynamicFieldsContext)
-      let emitter = PaymentEvents.usePaymentEventEmitter()
+      let emitCardDetails = PaymentEvents.useCardDetailsEmitter(~isFocused)
       let (expireDate, setExpireDate) = React.useState(() => "")
 
       let {
@@ -209,8 +209,9 @@ let make = (
 
       React.useEffect(() => {
         if isFocused {
-          let info = PaymentEvents.buildCardInfo(~cardNumber, ~expiry=expireDate, ~cvc, ~brand)
-          emitter.emitCardInfo(~info)
+          emitCardDetails(
+            PaymentEvents.buildCardInfo(~cardNumber, ~expiry=expireDate, ~cvc, ~brand),
+          )
         }
         None
       }, (isFocused, cardNumber, expireDate, cvc, brand))

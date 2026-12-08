@@ -17,7 +17,7 @@ let make = (
 ) => {
   let {getFormState, setFormValid} = React.useContext(CardStrategyContext.cardStrategyContext)
   let {eligibilityStatus} = React.useContext(DynamicFieldsContext.dynamicFieldsContext)
-  let emitter = PaymentEvents.usePaymentEventEmitter()
+  let emitCardDetails = PaymentEvents.useCardDetailsEmitter(~isFocused)
   let {showErrors} = getFormState(formId)
 
   let numberRef = React.useRef(Nullable.null)
@@ -32,7 +32,7 @@ let make = (
 
   React.useEffect2(() => {
     if isFocused {
-      cardInfo->Option.forEach(info => emitter.emitCardInfo(~info))
+      cardInfo->Option.forEach(emitCardDetails)
     }
     None
   }, (isFocused, cardInfo))

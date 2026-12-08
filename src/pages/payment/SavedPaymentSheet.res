@@ -76,6 +76,7 @@ let make = (
   }, [customerPaymentMethods])
 
   let emitter = PaymentEvents.usePaymentEventEmitter()
+  let emitCardDetails = PaymentEvents.useCardDetailsEmitter(~isFocused=isScreenFocus)
 
   let prevStatusRef = React.useRef(None)
 
@@ -635,6 +636,7 @@ let make = (
         ~paymentMethod=token.payment_method_str,
         ~paymentMethodType=token.payment_method_type,
         ~isSavedPaymentMethod=true,
+        ~isOneClickWallet=token.payment_method === PaymentMethodType.WALLET,
       )
       emitter.emitPaymentMethodStatus(~event)
     | _ => ()
@@ -684,7 +686,7 @@ let make = (
           ~expiryYear=card.expiry_year,
           ~isCvcComplete=isFormComplete,
         )
-        emitter.emitCardInfo(~info)
+        emitCardDetails(info)
       | None => ()
       }
     | _ => prevStatusRef.current = None

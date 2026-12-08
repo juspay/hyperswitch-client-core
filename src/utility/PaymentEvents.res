@@ -52,3 +52,24 @@ let usePaymentEventEmitter = (): emitterFunctions => {
       emitIfSubscribed(nativeProp, CvcStatusChange, () => cvcStatusEventToJson(event)),
   }
 }
+
+/* Card details go out only when they differ from what this surface last sent. A hidden
+   surface forgets them: another method may report card details meanwhile, so it sends its own
+   again when shown. */
+let useCardDetailsEmitter = (~isFocused) => {
+  let {emitCardInfo} = usePaymentEventEmitter()
+  let lastSent = React.useRef(None)
+  React.useEffect1(() => {
+    if !isFocused {
+      lastSent.current = None
+    }
+    None
+  }, [isFocused])
+  (info: cardInfo) => {
+    let payload = info->cardInfoToJson->JSON.stringify
+    if lastSent.current !== Some(payload) {
+      lastSent.current = Some(payload)
+      emitCardInfo(~info)
+    }
+  }
+}
