@@ -160,7 +160,16 @@ let handleApiCall = async (
       processSuccess(json)
     } else {
       let error = await data->Fetch.Response.json
-      apiLogWrapper(~eventName, ~uri, ~paymentId, ~nativeProp, ~logType=ERROR, ~statusCode)
+      apiLogWrapper(
+        ~eventName,
+        ~uri,
+        ~paymentId,
+        ~nativeProp,
+        ~logType=ERROR,
+        ~statusCode,
+        ~apiLogType=Some(Err),
+        ~data=error,
+      )
       processError(error)
     }
   } catch {
