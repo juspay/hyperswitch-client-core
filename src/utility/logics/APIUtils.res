@@ -106,22 +106,13 @@ let handleApiCall = async (
       processSuccess(json)
     } else {
       let error = await data->Fetch.Response.json
-      let value =
-        [
-          ("url", uri->JSON.Encode.string),
-          ("statusCode", statusCode->JSON.Encode.string),
-          ("response", error),
-        ]
-        ->Dict.fromArray
-        ->JSON.Encode.object
-
       apiLogWrapper(
         ~logType=ERROR,
         ~eventName,
         ~url=uri,
         ~statusCode,
         ~apiLogType=Err,
-        ~data=value,
+        ~data=error,
         (),
       )
       processError(error)
