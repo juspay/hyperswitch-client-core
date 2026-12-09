@@ -13,6 +13,7 @@ import type {
 } from '../../core/types';
 import { SessionContext } from '../../session/SessionContext';
 import { toVaultAppearance } from './appearance';
+import { spellOutBox } from './box';
 import type { HyperswitchVaultData } from './types';
 
 declare const require: (moduleId: string) => unknown;
@@ -157,12 +158,19 @@ const Field: ProviderAdapter['Field'] = ({
   testID,
 }) => {
   const Component = FIELD_COMPONENT[elementType] as any;
+  const vaultStyles = useMemo(
+    () =>
+      styles?.container
+        ? { ...styles, container: spellOutBox(styles.container) }
+        : styles,
+    [styles]
+  );
   if (!Component) return null;
 
   return (
     <Component
       testID={testID}
-      styles={styles}
+      styles={vaultStyles}
       placeholder={placeholder}
       label={label}
       labelBehavior={labelBehavior}

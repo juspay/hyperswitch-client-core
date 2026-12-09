@@ -380,3 +380,125 @@ describe('hosted payment methods: what it refuses', () => {
     expect(host.field(FieldEvent.Error)[0]).toMatchObject({ rootTag: 11 });
   });
 });
+
+describe('hosted payment methods: field update', () => {
+  const forwardedOf = (view: ReturnType<typeof render>, elementType: ElementType) =>
+    JSON.parse(
+      view.getByTestId(`mock-field-${elementType}`).props.accessibilityValue.text
+    ) as Record<string, unknown>;
+
+  it('changes a running field, keeping what the update leaves out', async () => {
+    useMock();
+    const host = mockHost();
+    mountForm(host);
+    const number = mountField(host, 'cardNumber', {
+      placeholder: 'Card number',
+      label: 'Number',
+      options: { cardBrandIcon: 'hidden' },
+    });
+    await waitFor(() => expect(shows(number, 'cardNumber')).toBe(true));
+
+    await act(async () => {
+      host.send({
+        rootTag: FORM_TAG,
+        formId: FORM_ID,
+        commandId: 'u1',
+        name: 'update',
+        elementType: 'cardNumber',
+        options: { placeholder: '1234 1234 1234 1234', options: { savedCard: undefined } },
+      });
+    });
+    await waitFor(() => expect(host.replyTo('u1')).toMatchObject({ ok: true }));
+    expect(forwardedOf(number, 'cardNumber')).toMatchObject({
+      placeholder: '1234 1234 1234 1234',
+      label: 'Number',
+      cardBrandIcon: 'hidden',
+    });
+  });
+
+  it('gives a CVC field its saved card without new screen props', async () => {
+    useMock();
+    const host = mockHost();
+    mountForm(host);
+    const cvc = mountField(host, 'cardCvc', { cvcIcon: 'hidden' });
+    await waitFor(() => expect(shows(cvc, 'cardCvc')).toBe(true));
+    expect(cvc.getByTestId('mock-field-cardCvc').props.accessibilityLabel).toBeUndefined();
+
+    await act(async () => {
+      host.send({
+        rootTag: FORM_TAG,
+        formId: FORM_ID,
+        commandId: 'u2',
+        name: 'update',
+        elementType: 'cardCvc',
+        options: {
+          options: {
+            savedCard: {
+              paymentMethodToken: 'token_1',
+              paymentMethodData: { card: { cardNetwork: 'Visa' } },
+            },
+          },
+        },
+      });
+    });
+    await waitFor(() =>
+      expect(cvc.getByTestId('mock-field-cardCvc').props.accessibilityLabel).toBe(
+        'saved:token_1:Visa'
+      )
+    );
+    expect(cvc.getByTestId('mock-field-cardCvc').props.accessibilityHint).toBe('hidden');
+  });
+
+  it('cannot move a field to another form or make it another kind of field', async () => {
+    useMock();
+    const host = mockHost();
+    mountForm(host);
+    const cvc = mountField(host, 'cardCvc');
+    await waitFor(() => expect(shows(cvc, 'cardCvc')).toBe(true));
+
+    await act(async () => {
+      host.send({
+        rootTag: FORM_TAG,
+        formId: FORM_ID,
+        commandId: 'u3',
+        name: 'update',
+        elementType: 'cardCvc',
+        options: { formId: 'other', elementType: 'cardNumber', type: 'x', placeholder: 'CVV' },
+      });
+    });
+    await waitFor(() => expect(host.replyTo('u3')).toMatchObject({ ok: true }));
+    expect(shows(cvc, 'cardCvc')).toBe(true);
+    expect(forwardedOf(cvc, 'cardCvc')).toMatchObject({ placeholder: 'CVV' });
+  });
+
+  it('answers an update it cannot run, and says why', async () => {
+    useMock();
+    const host = mockHost();
+    mountForm(host);
+    const cvc = mountField(host, 'cardCvc');
+    await waitFor(() => expect(shows(cvc, 'cardCvc')).toBe(true));
+
+    await act(async () => {
+      host.send({
+        rootTag: FORM_TAG,
+        formId: FORM_ID,
+        commandId: 'u4',
+        name: 'update',
+        elementType: 'cardNumber',
+        options: { placeholder: 'x' },
+      });
+      host.send({
+        rootTag: FORM_TAG,
+        formId: FORM_ID,
+        commandId: 'u5',
+        name: 'update',
+        elementType: 'cardCvc',
+        options: 'not an object',
+      });
+    });
+    await waitFor(() => expect(host.replyTo('u5')).toBeDefined());
+    expect(host.replyTo('u4')!.message).toMatch(/no "cardNumber" field/);
+    expect(host.replyTo('u5')).toMatchObject({ ok: false });
+    expect(host.replyTo('u5')!.message).toMatch(/options object/);
+  });
+});

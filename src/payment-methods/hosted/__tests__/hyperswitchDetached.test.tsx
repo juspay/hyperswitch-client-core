@@ -1,3 +1,6 @@
+/* First, as in index.payment-methods.js: this is an SDK's own engine, so the vault draws its plain
+   fields here (sdkEngineFlag.js). sdkEngineFlag.test.ts covers the engine without it. */
+import '../../../utility/config/sdkEngineFlag';
 import { describe, it, expect, afterEach } from '@jest/globals';
 import { render, waitFor, act } from '@testing-library/react-native';
 

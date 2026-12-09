@@ -1,7 +1,7 @@
 import { errorResult, messageOf } from '../core/results';
 import { hostBridge } from './bridge';
 import type { HostBridge, RawCommand } from './bridge';
-import { isElementType } from './descriptor';
+import { isElementType, readFieldUpdate } from './descriptor';
 import { getForm } from './forms';
 import { FormEvent } from './protocol';
 import type { CommandResultPayload, FieldCommandName } from './protocol';
@@ -41,6 +41,24 @@ async function run(command: RawCommand): Promise<Outcome> {
     return { ok: true };
   }
 
+  if (command.name === 'update') {
+    const elementType = command.elementType;
+    const update = isElementType(elementType)
+      ? form?.updaters[elementType]
+      : undefined;
+    if (!update) {
+      return {
+        ok: false,
+        message: `Form "${command.formId}" has no "${String(elementType)}" field mounted.`,
+      };
+    }
+    const options = readFieldUpdate(command.options);
+    if (!options) {
+      return { ok: false, message: 'An update needs an options object.' };
+    }
+    update(options);
+    return { ok: true };
+  }
   return { ok: false, message: `Unknown command "${command.name}".` };
 }
 

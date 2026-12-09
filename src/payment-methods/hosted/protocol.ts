@@ -85,6 +85,14 @@ export type FormEventName = (typeof FormEvent)[keyof typeof FormEvent];
 
 export type FieldCommandName = 'focus' | 'blur' | 'clear';
 
+/* What a host may change on a field after it has started: the field descriptor's
+   own options. Sent as a command, never as new screen props, because React
+   Native logs every screen-props update, release builds included, and savedCard
+   carries the saved card's payment_method_token. */
+export type FieldUpdate = Partial<
+  Omit<FieldDescriptor, 'type' | 'protocolVersion' | 'formId' | 'elementType'>
+>;
+
 /* rootTag is the form screen's. Every answer goes back to it, so the host finds
    the form the way it finds any surface's owner and keeps no table of forms. */
 interface CommandBase {
@@ -95,7 +103,12 @@ interface CommandBase {
 
 export type SurfaceCommand =
   | (CommandBase & { name: 'tokenize'; providerData?: unknown })
-  | (CommandBase & { name: FieldCommandName; elementType: ElementType });
+  | (CommandBase & { name: FieldCommandName; elementType: ElementType })
+  | (CommandBase & {
+      name: 'update';
+      elementType: ElementType;
+      options: FieldUpdate;
+    });
 
 export interface CommandResultPayload {
   commandId: string;

@@ -87,6 +87,27 @@ describe('hostBridge', () => {
     );
   });
 
+  it('reads a field update out of its JSON text', () => {
+    const listener = jest.fn();
+    hostBridge.onCommand(listener);
+
+    mockCommandHandler?.({
+      rootTag: 5,
+      formId: 'form-1',
+      commandId: 'u1',
+      name: 'update',
+      elementType: 'cardCvc',
+      options: '{"options":{"savedCard":{"paymentMethodToken":"t_1"}}}',
+    });
+    expect(listener).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        name: 'update',
+        elementType: 'cardCvc',
+        options: { options: { savedCard: { paymentMethodToken: 't_1' } } },
+      })
+    );
+  });
+
   it('drops a command nobody could be answered for, and stops when asked', () => {
     const listener = jest.fn();
     const stop = hostBridge.onCommand(listener);

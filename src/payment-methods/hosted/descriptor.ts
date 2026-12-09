@@ -5,7 +5,7 @@ import {
   SURFACE_TYPE_FIELD,
   SURFACE_TYPE_FORM,
 } from './protocol';
-import type { FieldDescriptor, FormDescriptor } from './protocol';
+import type { FieldDescriptor, FieldUpdate, FormDescriptor } from './protocol';
 
 interface ReadFailure {
   ok: false;
@@ -87,6 +87,45 @@ export function readFormDescriptor(raw: unknown): ReadResult<FormDescriptor> {
   }
 
   return { ok: true, descriptor: record as unknown as FormDescriptor };
+}
+
+/* The options a field may take after it started. Anything else is dropped: an
+   update cannot move a field to another form or make it another kind of field.
+   The values themselves are checked by the field, as its first props are. */
+const UPDATABLE_KEYS = [
+  'placeholder',
+  'label',
+  'labelBehavior',
+  'errorDisplay',
+  'unstyled',
+  'cvcIcon',
+  'options',
+  'styles',
+] as const;
+
+export function readFieldUpdate(raw: unknown): FieldUpdate | null {
+  if (!isRecord(raw)) return null;
+  const update: Record<string, unknown> = {};
+  for (const key of UPDATABLE_KEYS) {
+    if (key in raw) update[key] = raw[key];
+  }
+  return update as FieldUpdate;
+}
+
+/* A key the update names replaces the field's value; one it leaves out keeps it.
+   options and styles merge one level down, so updating savedCard keeps the
+   field's cardBrandIcon. */
+export function applyFieldUpdate<Options extends FieldUpdate>(
+  current: Options,
+  update: FieldUpdate
+): Options {
+  const next: Record<string, unknown> = { ...current, ...update };
+  for (const key of ['options', 'styles'] as const) {
+    const before = current[key];
+    const after = update[key];
+    if (isRecord(before) && isRecord(after)) next[key] = { ...before, ...after };
+  }
+  return next as Options;
 }
 
 export function readFieldDescriptor(raw: unknown): ReadResult<FieldDescriptor> {

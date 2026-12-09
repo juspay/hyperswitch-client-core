@@ -3,6 +3,7 @@ import {
   useEffect,
   useMemo,
   useRef,
+  useState,
   useSyncExternalStore,
 } from 'react';
 import type { ForwardRefExoticComponent, RefAttributes } from 'react';
@@ -19,9 +20,14 @@ import {
 import type { CardCVCFieldProps } from '../fields';
 import { hostBridge } from './bridge';
 import type { HostBridge } from './bridge';
-import { descriptorKey, readFieldDescriptor } from './descriptor';
+import {
+  applyFieldUpdate,
+  descriptorKey,
+  readFieldDescriptor,
+} from './descriptor';
 import { attachField, fieldChanged, getForm, subscribeForms } from './forms';
 import { FieldEvent } from './protocol';
+import type { FieldUpdate } from './protocol';
 
 export interface FieldSurfaceProps {
   props?: unknown;
@@ -73,11 +79,22 @@ export function FieldSurface({
   const instance = form?.instance;
 
   const handle = useRef<FieldHandle | null>(null);
+
+  /* Options the host changed after the field started. They arrive as a command,
+     not as new props: React Native logs every props update, release builds
+     included, and these can carry a saved card's token. */
+  const [updates, setUpdates] = useState<FieldUpdate>({});
+  useEffect(() => setUpdates({}), [key]);
   useEffect(() => {
     if (!instance || formId === undefined || elementType === undefined) {
       return undefined;
     }
-    return attachField(formId, elementType, () => handle.current);
+    return attachField(
+      formId,
+      elementType,
+      () => handle.current,
+      (update) => setUpdates((current) => applyFieldUpdate(current, update))
+    );
   }, [instance, formId, elementType]);
 
   const lastHeight = useRef(-1);
@@ -99,8 +116,9 @@ export function FieldSurface({
     protocolVersion: _protocolVersion,
     formId: ownFormId,
     elementType: ownElementType,
-    ...options
+    ...initial
   } = parsed.descriptor;
+  const options = applyFieldUpdate(initial, updates);
   const Field = FIELD[ownElementType];
 
   return (

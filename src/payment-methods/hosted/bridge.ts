@@ -13,6 +13,7 @@ export interface RawCommand {
   name: string;
   elementType?: string;
   providerData?: unknown;
+  options?: unknown;
 }
 
 export interface HostBridge {
@@ -21,7 +22,7 @@ export interface HostBridge {
   onCommand(listener: (command: RawCommand) => void): () => void;
 }
 
-function readProviderData(raw: string | undefined): unknown {
+function readJson(raw: string | undefined): unknown {
   if (raw === undefined || raw === '') return undefined;
   try {
     return JSON.parse(raw) as unknown;
@@ -61,7 +62,8 @@ export const hostBridge: HostBridge = {
           commandId: event.commandId,
           name: event.name,
           elementType: event.elementType,
-          providerData: readProviderData(event.providerData),
+          providerData: readJson(event.providerData),
+          options: readJson(event.options),
         });
       }
     );

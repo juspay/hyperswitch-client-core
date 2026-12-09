@@ -10,7 +10,7 @@ import type {
 import { initPaymentMethodSession } from '../session/paymentMethodSession';
 import type { HostBridge } from './bridge';
 import { FormEvent } from './protocol';
-import type { FormDescriptor } from './protocol';
+import type { FieldUpdate, FormDescriptor } from './protocol';
 import type { HyperswitchConfiguration } from '../session/config';
 
 /* The key says which environment it belongs to, and the payments SDK goes by
@@ -32,6 +32,7 @@ export function withEnvironment(
    engine's memory, which no merchant code can reach. */
 
 type FieldHandleGetter = () => FieldHandle | null;
+type FieldUpdater = (update: FieldUpdate) => void;
 
 export interface HostedForm {
   readonly formId: FormId;
@@ -42,6 +43,8 @@ export interface HostedForm {
   /* Carried across versions of the entry: a field coming or going is not a
      reason to re-render its siblings. */
   readonly fields: Partial<Record<ElementType, FieldHandleGetter>>;
+  /* How each mounted field takes new options from the host (the "update" command). */
+  readonly updaters: Partial<Record<ElementType, FieldUpdater>>;
 }
 
 const forms = new Map<FormId, HostedForm>();
@@ -86,6 +89,7 @@ export function openForm(
     instance: undefined,
     failed: false,
     fields: {},
+    updaters: {},
   });
   notify();
 
@@ -159,13 +163,18 @@ export function openForm(
 export function attachField(
   formId: FormId,
   elementType: ElementType,
-  handle: FieldHandleGetter
+  handle: FieldHandleGetter,
+  update?: FieldUpdater
 ): () => void {
   const form = forms.get(formId);
   if (!form) return () => {};
   form.fields[elementType] = handle;
+  if (update) form.updaters[elementType] = update;
   return () => {
     if (form.fields[elementType] === handle) delete form.fields[elementType];
+    if (update && form.updaters[elementType] === update) {
+      delete form.updaters[elementType];
+    }
   };
 }
 

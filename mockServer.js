@@ -362,6 +362,81 @@ app.post('/update-payment', async (req, res) => {
   }
 });
 
+/*
+ * What a merchant's own server does with the token the Payment Methods SDK's
+ * CardForm.tokenize() returns: create a payment, then confirm it with the token.
+ * The SDK only saves the card; paying is the merchant's server's job. For the
+ * demos' "Pay with this token" button. Body: { paymentToken, amount?, currency?,
+ * paymentMethodType? }. Replies with the outcome only, never the token.
+ */
+app.post('/confirm-with-token', async (req, res) => {
+  const {paymentToken, amount, currency, paymentMethodType} = req.body ?? {};
+  if (typeof paymentToken !== 'string' || paymentToken === '') {
+    return res.status(400).json({error: 'paymentToken is required'});
+  }
+  try {
+    const payment = {
+      amount: amount ?? 6540,
+      currency: currency ?? 'USD',
+      confirm: false,
+      capture_method: 'automatic',
+      authentication_type: 'no_three_ds',
+    };
+    if (PROFILE_ID) {
+      payment.profile_id = PROFILE_ID;
+    }
+    if (process.env.HYPERSWITCH_CUSTOMER_ID) {
+      payment.customer_id = process.env.HYPERSWITCH_CUSTOMER_ID;
+    }
+    const created = await makeHyperswitchRequest('/payments', {
+      method: 'POST',
+      body: JSON.stringify(payment),
+    });
+    const paymentId = created.data.payment_id;
+    logger.debug('Confirming a payment with a saved-card token', {
+      payment_id: paymentId,
+    });
+
+    const confirmed = await makeHyperswitchRequest(
+      `/payments/${encodeURIComponent(paymentId)}/confirm`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'api-key': HYPERSWITCH_SECRET_KEY,
+          'X-Integration-Type': 'server',
+        },
+        body: JSON.stringify({
+          payment_method: 'card',
+          payment_method_type: paymentMethodType ?? 'credit',
+          payment_token: paymentToken,
+        }),
+      },
+    );
+    const data = confirmed.data;
+    res.json({
+      paymentId: data.payment_id,
+      status: data.status,
+      connector: data.connector ?? null,
+      errorCode: data.error_code ?? null,
+      errorMessage: data.error_message ?? null,
+    });
+  } catch (error) {
+    const details = error.response?.data?.error ?? {};
+    logger.error('Error confirming with a token', {
+      status: error.response?.status,
+      code: details.code,
+      message: details.message ?? error.message,
+    });
+    res.status(error.response?.status || 500).json({
+      error: 'Failed to confirm with the token',
+      errorCode: details.code ?? null,
+      errorMessage: details.message ?? error.message,
+      timestamp: new Date().toISOString(),
+    });
+  }
+});
+
 app.use((error, req, res, next) => {
   logger.error('Unhandled error', error);
   res.status(500).json({
