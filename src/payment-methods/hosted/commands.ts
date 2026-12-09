@@ -71,6 +71,9 @@ async function run(command: RawCommand): Promise<Outcome> {
     return { ok: true };
   }
 
+  /* The native SDKs send an update only to a field they have seen drawn, always with
+     an options object, and do not read its result: a refusal here is answered for
+     tests and logs, not acted on by the host. */
   if (command.name === 'update') {
     const elementType = command.elementType;
     const update = isElementType(elementType)
