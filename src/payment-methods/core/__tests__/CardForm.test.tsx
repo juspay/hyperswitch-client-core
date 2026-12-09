@@ -197,6 +197,7 @@ describe('CardForm', () => {
       vaultType: 'evervault',
       cardDetails: {
         bin: '424242',
+        extendedBin: '42424242',
         last4: '4242',
         brand: 'Visa',
         expiryMonth: '12',
@@ -220,11 +221,115 @@ describe('CardForm', () => {
 
     expect(result?.status === 'success' && result.card).toEqual({
       bin: '424242',
+      extendedBin: '42424242',
       last4: '4242',
       brand: 'Visa',
       expiryMonth: '12',
       expiryYear: '2030',
     });
+  });
+
+  it('names the saved card the request was made for, not one picked while it runs', async () => {
+    let release!: () => void;
+    useMock({
+      vaultType: 'vgs',
+      tokenizeGate: new Promise<void>((resolve) => (release = resolve)),
+    });
+    const saved = (token: string) => ({
+      paymentMethodToken: token,
+      paymentMethodData: { card: { cardNetwork: 'Visa' } },
+    });
+    const ref = createRef<CardFormHandle>();
+    const view = render(
+      <CardForm ref={ref} vaultDetails={details('vgs')}>
+        <CardCVCField options={{ savedCard: saved('card_A') }} />
+      </CardForm>
+    );
+    await waitFor(() =>
+      expect(screen.getByTestId('mock-field-cardCvc')).toBeTruthy()
+    );
+
+    let pending: Promise<TokenizeResult> | undefined;
+    await act(async () => {
+      pending = ref.current!.tokenize();
+    });
+    view.rerender(
+      <CardForm ref={ref} vaultDetails={details('vgs')}>
+        <CardCVCField options={{ savedCard: saved('card_B') }} />
+      </CardForm>
+    );
+    await waitFor(() =>
+      expect(
+        screen.getByTestId('mock-field-cardCvc').props.accessibilityLabel
+      ).toBe('saved:card_B:Visa')
+    );
+
+    let result: TokenizeResult | undefined;
+    await act(async () => {
+      release();
+      result = await pending;
+    });
+    expect(
+      result?.status === 'success' && result.data?.savedCard
+    ).toMatchObject({
+      paymentMethodToken: 'card_A',
+    });
+  });
+
+  it('gives a second caller, joining a request made for one saved card, that same card', async () => {
+    let release!: () => void;
+    let requests = 0;
+    useMock({
+      vaultType: 'vgs',
+      onTokenize: () => void (requests += 1),
+      tokenizeGate: new Promise<void>((resolve) => (release = resolve)),
+    });
+    const saved = (token: string) => ({
+      paymentMethodToken: token,
+      paymentMethodData: { card: { cardNetwork: 'Visa' } },
+    });
+    const ref = createRef<CardFormHandle>();
+    const view = render(
+      <CardForm ref={ref} vaultDetails={details('vgs')}>
+        <CardCVCField options={{ savedCard: saved('card_A') }} />
+      </CardForm>
+    );
+    await waitFor(() =>
+      expect(screen.getByTestId('mock-field-cardCvc')).toBeTruthy()
+    );
+
+    let first: Promise<TokenizeResult> | undefined;
+    await act(async () => {
+      first = ref.current!.tokenize();
+    });
+    view.rerender(
+      <CardForm ref={ref} vaultDetails={details('vgs')}>
+        <CardCVCField options={{ savedCard: saved('card_B') }} />
+      </CardForm>
+    );
+    await waitFor(() =>
+      expect(
+        screen.getByTestId('mock-field-cardCvc').props.accessibilityLabel
+      ).toBe('saved:card_B:Visa')
+    );
+    let second: Promise<TokenizeResult> | undefined;
+    await act(async () => {
+      second = ref.current!.tokenize();
+    });
+
+    let results: TokenizeResult[] = [];
+    await act(async () => {
+      release();
+      results = await Promise.all([first!, second!]);
+    });
+    expect(requests).toBe(1);
+    for (const result of results) {
+      expect(
+        result.status === 'success' && result.data?.savedCard
+      ).toMatchObject({
+        paymentMethodToken: 'card_A',
+      });
+    }
   });
 
   it('omits card entirely when the provider described none', async () => {

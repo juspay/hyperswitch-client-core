@@ -111,6 +111,8 @@ export function createCardField<P extends FieldProps = FieldProps>(
     const savedBrand = savedCard?.paymentMethodData?.card?.cardNetwork;
     const registerField = ctx?.registerField;
     const forgetField = ctx?.forgetField;
+    /* This field, to its form: a second field of the type can go without taking its place. */
+    const owner = useRef<object>({}).current;
     useEffect(() => {
       registerField?.(
         elementType,
@@ -123,10 +125,11 @@ export function createCardField<P extends FieldProps = FieldProps>(
                   ? { paymentMethodData: { card: { cardNetwork: savedBrand } } }
                   : {}),
               },
-            }
+            },
+        owner
       );
-      return () => forgetField?.(elementType);
-    }, [registerField, forgetField, savedToken, savedBrand]);
+      return () => forgetField?.(elementType, owner);
+    }, [registerField, forgetField, savedToken, savedBrand, owner]);
 
     const styles = useMemo(
       () => resolveFieldStyles(ctx?.appearances, elementType, ownStyles),

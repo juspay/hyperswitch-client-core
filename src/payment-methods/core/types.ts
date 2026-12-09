@@ -186,6 +186,7 @@ export interface TokenizeError {
 
 export interface TokenizedCard {
   bin?: string;
+  extendedBin?: string;
   last4?: string;
   brand?: string;
   expiryMonth?: string;

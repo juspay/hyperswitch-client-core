@@ -11,6 +11,7 @@ import { readFieldUpdate } from '../descriptor';
 import { FieldSurface } from '../FieldSurface';
 import { FormSurface } from '../FormSurface';
 import { getForm } from '../forms';
+import { coreOf } from '../../core/formRegistry';
 import {
   FieldEvent,
   FormEvent,
@@ -502,5 +503,72 @@ describe('hosted payment methods: field update', () => {
     expect(host.replyTo('u4')!.message).toMatch(/no "cardNumber" field/);
     expect(host.replyTo('u5')).toMatchObject({ ok: false });
     expect(host.replyTo('u5')!.message).toMatch(/options object/);
+  });
+});
+
+/* The docs: a type added twice makes tokenize return incomplete_field_set. When
+   the app then removes one of the two, the other is the form's field again. */
+describe('hosted payment methods: two fields of one type', () => {
+  const mountSecond = (host: ReturnType<typeof mockHost>) =>
+    render(
+      <FieldSurface
+        props={fieldProps('cardCvc')}
+        rootTag={ROOT_TAG.cardCvc + 1}
+        bridge={host.bridge}
+      />
+    );
+  const focusCvc = async (host: ReturnType<typeof mockHost>, id: string) => {
+    await act(async () => {
+      host.send({
+        rootTag: FORM_TAG,
+        formId: FORM_ID,
+        commandId: id,
+        name: 'focus',
+        elementType: 'cardCvc',
+      });
+    });
+    await waitFor(() => expect(host.replyTo(id)).toBeDefined());
+    return host.replyTo(id)!;
+  };
+
+  it.each(['newer', 'older'] as const)(
+    'keeps the one that stays when the %s one goes',
+    async (goes) => {
+      const onFieldCommand = jest.fn();
+      useMock({ onFieldCommand });
+      const host = mockHost();
+      mountForm(host);
+      const older = mountField(host, 'cardCvc');
+      const newer = mountSecond(host);
+      await waitFor(() => expect(shows(older, 'cardCvc')).toBe(true));
+      await waitFor(() => expect(shows(newer, 'cardCvc')).toBe(true));
+
+      await act(async () => (goes === 'newer' ? newer : older).unmount());
+
+      expect(
+        coreOf(getForm(FORM_ID)!.instance!)!.mounted.cardCvc
+      ).toBeDefined();
+      expect(await focusCvc(host, 'c1')).toMatchObject({ ok: true });
+      expect(onFieldCommand).toHaveBeenCalledWith('cardCvc', 'focus');
+    }
+  );
+
+  it('forgets the type once its last field goes', async () => {
+    useMock();
+    const host = mockHost();
+    mountForm(host);
+    const older = mountField(host, 'cardCvc');
+    const newer = mountSecond(host);
+    await waitFor(() => expect(shows(newer, 'cardCvc')).toBe(true));
+
+    await act(async () => {
+      newer.unmount();
+      older.unmount();
+    });
+
+    expect(
+      coreOf(getForm(FORM_ID)!.instance!)!.mounted.cardCvc
+    ).toBeUndefined();
+    expect(await focusCvc(host, 'c2')).toMatchObject({ ok: false });
   });
 });

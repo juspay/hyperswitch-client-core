@@ -25,7 +25,8 @@ import {
   savedCardOf,
   withSavedCard,
 } from './savedCard';
-import type { MountedFields, UnresolvedVault } from './savedCard';
+import type { MountedField, MountedFields, UnresolvedVault } from './savedCard';
+import { createFieldOwners, SOLE_OWNER } from './fieldOwners';
 import type {
   Appearance,
   CardDetails,
@@ -194,6 +195,10 @@ export const CardForm = forwardRef<CardFormHandle, CardFormProps>(
     const detailsRef = useRef<Partial<CardDetails>>({});
 
     const unresolvedRef = useRef<UnresolvedVault>({ pending: false });
+    /* Which field of each type the form goes by (core/fieldOwners.ts). */
+    const ownersRef = useRef(createFieldOwners<MountedField>());
+    /* The tokenize under way, which a second call joins. */
+    const pendingRef = useRef<Promise<TokenizeResult> | undefined>(undefined);
     unresolvedRef.current = {
       pending: session?.loading ?? false,
       reason: session?.error
@@ -252,16 +257,30 @@ export const CardForm = forwardRef<CardFormHandle, CardFormProps>(
     );
 
     const registerField = useCallback(
-      (elementType: ElementType, options?: FieldOptions) => {
-        mountedRef.current[elementType] = mountedField(elementType, options);
+      (
+        elementType: ElementType,
+        options?: FieldOptions,
+        owner: object = SOLE_OWNER
+      ) => {
+        mountedRef.current[elementType] = ownersRef.current.set(
+          elementType,
+          owner,
+          mountedField(elementType, options)
+        );
       },
       []
     );
 
-    const forgetField = useCallback((elementType: ElementType) => {
-      delete fieldsRef.current[elementType];
-      delete mountedRef.current[elementType];
-    }, []);
+    const forgetField = useCallback(
+      (elementType: ElementType, owner: object = SOLE_OWNER) => {
+        /* A field of the type that stays reports its state again when it changes. */
+        delete fieldsRef.current[elementType];
+        const stays = ownersRef.current.remove(elementType, owner);
+        if (stays) mountedRef.current[elementType] = stays;
+        else delete mountedRef.current[elementType];
+      },
+      []
+    );
 
     const handleCardDetails = useCallback(
       (next: Partial<CardDetails>) => {
@@ -291,7 +310,10 @@ export const CardForm = forwardRef<CardFormHandle, CardFormProps>(
     );
 
     const tokenize = useCallback(
-      async (providerData?: unknown): Promise<TokenizeResult> => {
+      (providerData?: unknown): Promise<TokenizeResult> => {
+        /* A call made while one is out joins it, card and all: the vault answers
+           once, for the card the first call read. */
+        if (pendingRef.current) return pendingRef.current;
         const mounted = mountedRef.current;
 
         const problem = checkConfiguration(
@@ -299,17 +321,22 @@ export const CardForm = forwardRef<CardFormHandle, CardFormProps>(
           mounted,
           unresolvedRef.current
         );
-        if (problem) return problem;
+        if (problem) return Promise.resolve(problem);
 
-        const result = await formSession.tokenize(providerData);
-        setStatus(formSession.status);
-        if (result.status !== 'success') return result;
-
+        /* Read as the request leaves: `mounted` and the details change in place, and
+           a saved card picked while the vault works must not relabel this one. */
+        const savedCard = savedCardOf(mounted);
         const card = tokenizedCardOf(detailsRef.current);
-        return withSavedCard(
-          card ? { ...result, card } : result,
-          savedCardOf(mounted)
-        );
+        const request = formSession.tokenize(providerData).then((result) => {
+          setStatus(formSession.status);
+          if (result.status !== 'success') return result;
+          return withSavedCard(card ? { ...result, card } : result, savedCard);
+        });
+        const joined = request.finally(() => {
+          if (pendingRef.current === joined) pendingRef.current = undefined;
+        });
+        pendingRef.current = joined;
+        return joined;
       },
       [formSession, vaultType]
     );

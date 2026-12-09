@@ -89,26 +89,41 @@ describe('descriptorKey', () => {
 describe('withEnvironment', () => {
   const { withEnvironment } = require('../forms') as typeof import('../forms');
 
-  it('goes by the key, as the payments SDK does', () => {
+  /* The merchant docs: "`environment` selects the Hyperswitch API host", PROD by default. */
+  it('uses the environment the app names, whatever the key', () => {
+    expect(
+      withEnvironment({ publishableKey: 'pk_snd_abc', environment: 'SANDBOX' })
+        .environment
+    ).toBe('SANDBOX');
+    expect(
+      withEnvironment({ publishableKey: 'pk_snd_abc', environment: 'PROD' })
+        .environment
+    ).toBe('PROD');
+    expect(
+      withEnvironment({ publishableKey: 'pk_prd_abc', environment: 'SANDBOX' })
+        .environment
+    ).toBe('SANDBOX');
+    expect(
+      withEnvironment({ publishableKey: 'pk_snd_abc', environment: 'INTEG' })
+        .environment
+    ).toBe('INTEG');
+  });
+
+  it('is PROD when the app names none (the iOS default), even for a sandbox key', () => {
     expect(withEnvironment({ publishableKey: 'pk_snd_abc' }).environment).toBe(
-      'SANDBOX'
+      'PROD'
     );
     expect(withEnvironment({ publishableKey: 'pk_prd_abc' }).environment).toBe(
       'PROD'
     );
   });
 
-  it('is not misled by a default: Android names PROD unless told otherwise', () => {
-    expect(
-      withEnvironment({ publishableKey: 'pk_snd_abc', environment: 'PROD' })
-        .environment
-    ).toBe('SANDBOX');
-  });
-
-  it('keeps INTEG, which no key can tell apart from sandbox', () => {
-    expect(
-      withEnvironment({ publishableKey: 'pk_snd_abc', environment: 'INTEG' })
-        .environment
-    ).toBe('INTEG');
+  it('keeps everything else the app passed', () => {
+    const custom = {
+      publishableKey: 'pk_snd_abc',
+      profileId: 'pro_1',
+      environment: 'INTEG' as const,
+    };
+    expect(withEnvironment(custom)).toEqual(custom);
   });
 });

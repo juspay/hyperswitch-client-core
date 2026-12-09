@@ -1,5 +1,7 @@
 import { buildChange } from '../core/CardForm';
 import { coreOf } from '../core/formRegistry';
+import { createFieldOwners } from '../core/fieldOwners';
+import type { FieldOwners } from '../core/fieldOwners';
 import { messageOf } from '../core/results';
 import type {
   CardFormInstance,
@@ -13,18 +15,14 @@ import { FormEvent } from './protocol';
 import type { FieldUpdate, FormDescriptor } from './protocol';
 import type { HyperswitchConfiguration } from '../session/config';
 
-/* The key says which environment it belongs to, and the payments SDK goes by
-   that alone (GlobalVars.checkEnv). Doing the same matters on Android, whose
-   configuration names PROD unless told otherwise: a sandbox key would be looked
-   up live. INTEG keys look like sandbox keys, so INTEG holds only when named. */
+/* `environment` picks the API host, as the merchant docs say: PROD unless the app
+   names SANDBOX or INTEG (iOS leaves it unset by default, Android names PROD).
+   The publishable key is not consulted: a sandbox key with PROD goes to the live
+   host and is refused there, as the docs' host table implies. */
 export function withEnvironment(
   hyper: HyperswitchConfiguration
 ): HyperswitchConfiguration {
-  if (hyper.environment === 'INTEG') return hyper;
-  return {
-    ...hyper,
-    environment: hyper.publishableKey.startsWith('pk_snd_') ? 'SANDBOX' : 'PROD',
-  };
+  return { ...hyper, environment: hyper.environment ?? 'PROD' };
 }
 
 /* Every field view is its own React root, so a field cannot find its form by
@@ -49,6 +47,21 @@ export interface HostedForm {
 }
 
 const forms = new Map<FormId, HostedForm>();
+const fieldOwners = new Map<
+  FormId,
+  {
+    handles: FieldOwners<FieldHandleGetter>;
+    updaters: FieldOwners<FieldUpdater>;
+  }
+>();
+function ownersOf(formId: FormId) {
+  let owners = fieldOwners.get(formId);
+  if (!owners) {
+    owners = { handles: createFieldOwners(), updaters: createFieldOwners() };
+    fieldOwners.set(formId, owners);
+  }
+  return owners;
+}
 const listeners = new Set<() => void>();
 const notify = () => listeners.forEach((listener) => listener());
 
@@ -157,6 +170,7 @@ export function openForm(
     closed = true;
     stopWatching?.();
     forms.delete(formId);
+    fieldOwners.delete(formId);
     notify();
   };
 }
@@ -169,12 +183,25 @@ export function attachField(
 ): () => void {
   const form = forms.get(formId);
   if (!form) return () => {};
-  form.fields[elementType] = handle;
-  if (update) form.updaters[elementType] = update;
+  /* Each field view owns its entries (the handle getter is its own), so when one
+     of two fields of a type goes, the other one takes commands and updates again. */
+  const owners = ownersOf(formId);
+  form.fields[elementType] = owners.handles.set(elementType, handle, handle);
+  if (update) {
+    form.updaters[elementType] = owners.updaters.set(
+      elementType,
+      handle,
+      update
+    );
+  }
   return () => {
-    if (form.fields[elementType] === handle) delete form.fields[elementType];
-    if (update && form.updaters[elementType] === update) {
-      delete form.updaters[elementType];
+    const handleStays = owners.handles.remove(elementType, handle);
+    if (handleStays) form.fields[elementType] = handleStays;
+    else delete form.fields[elementType];
+    if (update) {
+      const updaterStays = owners.updaters.remove(elementType, handle);
+      if (updaterStays) form.updaters[elementType] = updaterStays;
+      else delete form.updaters[elementType];
     }
   };
 }

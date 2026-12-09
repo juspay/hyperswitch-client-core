@@ -16,6 +16,8 @@ const FIELD_COMMANDS: readonly string[] = ['focus', 'blur', 'clear'];
    makes once the field has handed it the change. */
 const applying = new Map<FormId, Set<Promise<void>>>();
 
+type Outcome = Omit<CommandResultPayload, 'commandId' | 'name'>;
+
 function track(formId: FormId, done: Promise<void>): void {
   const waiting = applying.get(formId) ?? new Set<Promise<void>>();
   applying.set(formId, waiting);
@@ -28,6 +30,13 @@ function track(formId: FormId, done: Promise<void>): void {
   });
 }
 
+/* The tokenize under way, per form. A request stays bound to the card it was
+   sent for until it finishes: an update that arrives meanwhile waits for it
+   (the vault would otherwise cancel the request when the field changes under
+   it), and a tokenize that arrives meanwhile joins it, as the native SDKs'
+   own second calls do. The update is then on screen for the next tokenize. */
+const tokenizing = new Map<FormId, Promise<Outcome>>();
+
 async function updatesOnScreen(formId: FormId): Promise<void> {
   const waiting = applying.get(formId);
   if (!waiting || waiting.size === 0) return;
@@ -35,26 +44,37 @@ async function updatesOnScreen(formId: FormId): Promise<void> {
   await new Promise<void>((resolve) => setTimeout(resolve, 0));
 }
 
-type Outcome = Omit<CommandResultPayload, 'commandId' | 'name'>;
-
 /* ok says whether the command ran. A tokenize that the vault refused still
    ran: its refusal is the result, as it is for in-process callers. */
-async function run(command: RawCommand): Promise<Outcome> {
-  if (command.name === 'tokenize' && applying.has(command.formId)) {
-    await updatesOnScreen(command.formId);
-  }
-  const form = getForm(command.formId);
+function tokenize(command: RawCommand): Promise<Outcome> {
+  const formId = command.formId;
+  const current = tokenizing.get(formId);
+  if (current) return current;
 
-  if (command.name === 'tokenize') {
+  const outcome = (async (): Promise<Outcome> => {
+    if (applying.has(formId)) await updatesOnScreen(formId);
+    const form = getForm(formId);
     const result = form?.instance
       ? await form.instance.tokenize(command.providerData)
       : errorResult(
           undefined,
           'incomplete_field_set',
-          `No form "${command.formId}" is open.`
+          `No form "${formId}" is open.`
         );
     return { ok: true, result };
-  }
+  })();
+  /* Registered before anything awaits, so an update sent next finds it. */
+  tokenizing.set(formId, outcome);
+  const finished = () => {
+    if (tokenizing.get(formId) === outcome) tokenizing.delete(formId);
+  };
+  outcome.then(finished, finished);
+  return outcome;
+}
+
+async function run(command: RawCommand): Promise<Outcome> {
+  if (command.name === 'tokenize') return tokenize(command);
+  const form = getForm(command.formId);
 
   if (FIELD_COMMANDS.includes(command.name)) {
     const elementType = command.elementType;
@@ -89,8 +109,17 @@ async function run(command: RawCommand): Promise<Outcome> {
     if (!options) {
       return { ok: false, message: 'An update needs an options object.' };
     }
+    /* After the tokenize under way, if any, with the field's updater as it is
+       then: a field gone by that time has nothing left to update. */
+    const busy = tokenizing.get(command.formId);
+    const apply = () => {
+      const now = isElementType(elementType)
+        ? getForm(command.formId)?.updaters[elementType]
+        : undefined;
+      return now ? now(options) : Promise.resolve();
+    };
+    const done = busy ? busy.then(apply, apply) : update(options);
     /* Tracked before anything awaits, so a tokenize sent next finds it. */
-    const done = update(options);
     track(command.formId, done);
     await done;
     return { ok: true };

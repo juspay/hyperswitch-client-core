@@ -31,6 +31,9 @@ export interface MockAdapterOptions {
 
   onTokenize?: () => void;
 
+  /* Holds tokenize open until it resolves, like a vault request in flight. */
+  tokenizeGate?: Promise<void>;
+
   onFieldCommand?: (
     elementType: ElementType,
     name: 'focus' | 'blur' | 'clear'
@@ -136,6 +139,7 @@ export function createMockAdapter(
     Field,
     tokenize: async () => {
       options.onTokenize?.();
+      await options.tokenizeGate;
       return (
         options.tokenizeResult ?? {
           status: 'success',
