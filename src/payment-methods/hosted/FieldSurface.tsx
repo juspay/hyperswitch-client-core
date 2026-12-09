@@ -85,6 +85,19 @@ export function FieldSurface({
      included, and these can carry a saved card's token. */
   const [updates, setUpdates] = useState<FieldUpdate>({});
   useEffect(() => setUpdates({}), [key]);
+
+  /* Who waits for an update to be on screen (a tokenize sent after it does).
+     This effect runs after the render that shows the update, and after every
+     effect of the field below it, since React runs a child's effects before
+     its parent's: the vault takes a saved card into its form in one. */
+  const applied = useRef<Array<() => void>>([]);
+  useEffect(() => {
+    applied.current.splice(0).forEach((resolve) => resolve());
+  }, [updates]);
+  useEffect(() => {
+    const waiting = applied;
+    return () => waiting.current.splice(0).forEach((resolve) => resolve());
+  }, []);
   useEffect(() => {
     if (!instance || formId === undefined || elementType === undefined) {
       return undefined;
@@ -93,7 +106,12 @@ export function FieldSurface({
       formId,
       elementType,
       () => handle.current,
-      (update) => setUpdates((current) => applyFieldUpdate(current, update))
+      (update) =>
+        new Promise<void>((resolve) => {
+          applied.current.push(resolve);
+          /* Always a new object, so the field renders and the effect above runs. */
+          setUpdates((current) => ({ ...applyFieldUpdate(current, update) }));
+        })
     );
   }, [instance, formId, elementType]);
 

@@ -32,7 +32,8 @@ export function withEnvironment(
    engine's memory, which no merchant code can reach. */
 
 type FieldHandleGetter = () => FieldHandle | null;
-type FieldUpdater = (update: FieldUpdate) => void;
+/* Resolves once the update is on screen: rendered, with the field's effects run. */
+type FieldUpdater = (update: FieldUpdate) => Promise<void>;
 
 export interface HostedForm {
   readonly formId: FormId;

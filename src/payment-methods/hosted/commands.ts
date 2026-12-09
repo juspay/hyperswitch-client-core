@@ -1,4 +1,5 @@
 import { errorResult, messageOf } from '../core/results';
+import type { FormId } from '../core/types';
 import { hostBridge } from './bridge';
 import type { HostBridge, RawCommand } from './bridge';
 import { isElementType } from './descriptor';
@@ -8,11 +9,40 @@ import type { CommandResultPayload, FieldCommandName } from './protocol';
 
 const FIELD_COMMANDS: readonly string[] = ['focus', 'blur', 'clear'];
 
+/* Updates not yet on screen, per form. The vault tokenizes the card its form
+   last rendered (a saved card's token with the CVC typed for it), so a
+   tokenize sent right after update(B) could still send card A. A tokenize
+   waits for them, then one turn more, for the render the vault's own form
+   makes once the field has handed it the change. */
+const applying = new Map<FormId, Set<Promise<void>>>();
+
+function track(formId: FormId, done: Promise<void>): void {
+  const waiting = applying.get(formId) ?? new Set<Promise<void>>();
+  applying.set(formId, waiting);
+  waiting.add(done);
+  done.then(() => {
+    waiting.delete(done);
+    if (waiting.size === 0 && applying.get(formId) === waiting) {
+      applying.delete(formId);
+    }
+  });
+}
+
+async function updatesOnScreen(formId: FormId): Promise<void> {
+  const waiting = applying.get(formId);
+  if (!waiting || waiting.size === 0) return;
+  await Promise.all([...waiting]);
+  await new Promise<void>((resolve) => setTimeout(resolve, 0));
+}
+
 type Outcome = Omit<CommandResultPayload, 'commandId' | 'name'>;
 
 /* ok says whether the command ran. A tokenize that the vault refused still
    ran: its refusal is the result, as it is for in-process callers. */
 async function run(command: RawCommand): Promise<Outcome> {
+  if (command.name === 'tokenize' && applying.has(command.formId)) {
+    await updatesOnScreen(command.formId);
+  }
   const form = getForm(command.formId);
 
   if (command.name === 'tokenize') {
@@ -56,7 +86,10 @@ async function run(command: RawCommand): Promise<Outcome> {
     if (!options) {
       return { ok: false, message: 'An update needs an options object.' };
     }
-    update(options);
+    /* Tracked before anything awaits, so a tokenize sent next finds it. */
+    const done = update(options);
+    track(command.formId, done);
+    await done;
     return { ok: true };
   }
   return { ok: false, message: `Unknown command "${command.name}".` };

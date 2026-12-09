@@ -202,6 +202,37 @@ app.post('/create-payment-intent', async (req, res) => {
   }
 });
 
+/* Which vault the session's profile uses, read as the SDK reads it
+   (src/payment-methods/session/fetchVaultDetails.ts), so that the native demos
+   can name it: VaultDetails.Hyperswitch or VaultDetails.Vgs. */
+function vaultOf(session) {
+  const isRecord = value =>
+    typeof value === 'object' && value !== null && !Array.isArray(value);
+  const own = isRecord(session) ? session.vault_details : undefined;
+  if (isRecord(own) && typeof own.vault_type === 'string' && isRecord(own.vault_data)) {
+    return vaultData(own.vault_type.toLowerCase(), own.vault_data);
+  }
+  const external = isRecord(session) ? session.external_vault_details : undefined;
+  if (!isRecord(external)) {
+    return {type: 'hyperswitch'};
+  }
+  const [name, data] = Object.entries(external).find(([, value]) => isRecord(value)) ?? [];
+  return name ? vaultData(name.toLowerCase(), data) : {type: 'unknown'};
+}
+
+function vaultData(type, data) {
+  if (type !== 'vgs') {
+    return {type};
+  }
+  return {
+    type,
+    vaultId: data.external_vault_id ?? data.vault_id ?? null,
+    environment: data.sdk_env ?? data.environment ?? null,
+    routeId: data.route_id ?? null,
+    cname: data.cname ?? null,
+  };
+}
+
 app.post('/create-payment-method-session', async (req, res) => {
   try {
     const profileId = process.env.PROFILE_ID;
@@ -244,6 +275,7 @@ app.post('/create-payment-method-session', async (req, res) => {
       profileId,
       sdkAuthorization: response.data.sdk_authorization,
       pmSessionId: response.data.id,
+      vault: vaultOf(response.data),
     });
   } catch (error) {
     logger.error(
@@ -369,11 +401,23 @@ app.post('/update-payment', async (req, res) => {
  * demos' "Pay with this token" button. Body: { paymentToken, amount?, currency?,
  * paymentMethodType? }. Replies with the outcome only, never the token.
  */
+/* One payment per token, ever. The demo apps never retry a confirm, and this
+   refuses a second one anyway (a double tap, an answer lost on the way back),
+   so a token cannot start a second charge. In memory, while the server runs. */
+const paymentsByToken = new Map();
+
 app.post('/confirm-with-token', async (req, res) => {
   const {paymentToken, amount, currency, paymentMethodType} = req.body ?? {};
   if (typeof paymentToken !== 'string' || paymentToken === '') {
     return res.status(400).json({error: 'paymentToken is required'});
   }
+  if (paymentsByToken.has(paymentToken)) {
+    return res.status(409).json({
+      error: 'This token was already used for a payment.',
+      paymentId: paymentsByToken.get(paymentToken),
+    });
+  }
+  paymentsByToken.set(paymentToken, null);
   try {
     const payment = {
       amount: amount ?? 6540,
@@ -393,6 +437,7 @@ app.post('/confirm-with-token', async (req, res) => {
       body: JSON.stringify(payment),
     });
     const paymentId = created.data.payment_id;
+    paymentsByToken.set(paymentToken, paymentId);
     logger.debug('Confirming a payment with a saved-card token', {
       payment_id: paymentId,
     });

@@ -156,6 +156,7 @@ const Field: ProviderAdapter['Field'] = ({
   onFocus,
   onBlur,
   testID,
+  fieldRef,
 }) => {
   const Component = FIELD_COMPONENT[elementType] as any;
   const vaultStyles = useMemo(
@@ -169,6 +170,8 @@ const Field: ProviderAdapter['Field'] = ({
 
   return (
     <Component
+      /* The vault's field handle (focus, blur, clear): the one the card field's own handle calls. */
+      ref={fieldRef}
       testID={testID}
       styles={vaultStyles}
       placeholder={placeholder}
