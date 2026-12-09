@@ -15,6 +15,9 @@ const CORNERS = [
   'borderBottomLeftRadius',
 ] as const;
 
+/* React Native's style types are read-only; this is the copy spellOutBox fills in. */
+type WritableViewStyle = { -readonly [Key in keyof ViewStyle]: ViewStyle[Key] };
+
 /* The vault draws a field's box with a width per side and a radius per corner
    (CardInput.res), and in React Native a side or a corner beats borderWidth or
    borderRadius whatever their order. So a container's borderWidth and
@@ -27,7 +30,7 @@ export function spellOutBox(
   if (!flat) return container;
   const { borderWidth, borderRadius } = flat;
   if (borderWidth === undefined && borderRadius === undefined) return container;
-  const out: ViewStyle = { ...flat };
+  const out: WritableViewStyle = { ...flat };
   if (borderWidth !== undefined) {
     for (const side of SIDES) if (out[side] === undefined) out[side] = borderWidth;
   }

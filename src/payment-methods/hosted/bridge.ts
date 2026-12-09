@@ -1,7 +1,8 @@
 import type { FormId } from '../core/types';
 import NativeHyperPaymentMethods from '../../specs/NativeHyperPaymentMethods';
 import type { CommandEvent } from '../../specs/NativeHyperPaymentMethods';
-import type { FieldEventName, FormEventName } from './protocol';
+import { readFieldUpdate } from './descriptor';
+import type { FieldEventName, FieldUpdate, FormEventName } from './protocol';
 import { toWire } from './wire';
 
 /* A command as the host sent it. commands.ts decides whether it is one this
@@ -13,7 +14,9 @@ export interface RawCommand {
   name: string;
   elementType?: string;
   providerData?: unknown;
-  options?: unknown;
+  /* An update's options, narrowed here to the keys a running field may change
+     (readFieldUpdate). Absent when the host sent none, or JSON that is not an object. */
+  options?: FieldUpdate;
 }
 
 export interface HostBridge {
@@ -63,7 +66,7 @@ export const hostBridge: HostBridge = {
           name: event.name,
           elementType: event.elementType,
           providerData: readJson(event.providerData),
-          options: readJson(event.options),
+          options: readFieldUpdate(readJson(event.options)),
         });
       }
     );

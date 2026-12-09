@@ -7,6 +7,7 @@ import { registerAdapter } from '../../providers/registry';
 import type { ElementType } from '../../core/types';
 import type { HostBridge, RawCommand } from '../bridge';
 import { startCommands } from '../commands';
+import { readFieldUpdate } from '../descriptor';
 import { FieldSurface } from '../FieldSurface';
 import { FormSurface } from '../FormSurface';
 import { getForm } from '../forms';
@@ -463,7 +464,8 @@ describe('hosted payment methods: field update', () => {
         commandId: 'u3',
         name: 'update',
         elementType: 'cardCvc',
-        options: { formId: 'other', elementType: 'cardNumber', type: 'x', placeholder: 'CVV' },
+        /* As the bridge delivers it: read from what the host sent. */
+        options: readFieldUpdate({ formId: 'other', elementType: 'cardNumber', type: 'x', placeholder: 'CVV' }),
       });
     });
     await waitFor(() => expect(host.replyTo('u3')).toMatchObject({ ok: true }));
@@ -493,7 +495,7 @@ describe('hosted payment methods: field update', () => {
         commandId: 'u5',
         name: 'update',
         elementType: 'cardCvc',
-        options: 'not an object',
+        options: readFieldUpdate('not an object'),
       });
     });
     await waitFor(() => expect(host.replyTo('u5')).toBeDefined());

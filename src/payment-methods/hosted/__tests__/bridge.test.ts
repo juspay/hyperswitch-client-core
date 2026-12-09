@@ -108,6 +108,41 @@ describe('hostBridge', () => {
     );
   });
 
+  it('keeps only what a running field may change, and no update that is not an object', () => {
+    const listener = jest.fn();
+    hostBridge.onCommand(listener);
+
+    mockCommandHandler?.({
+      rootTag: 5,
+      formId: 'form-1',
+      commandId: 'u2',
+      name: 'update',
+      elementType: 'cardCvc',
+      options: '{"formId":"other","elementType":"cardNumber","type":"x","placeholder":"CVV"}',
+    });
+    expect(listener).toHaveBeenLastCalledWith(
+      expect.objectContaining({ commandId: 'u2', options: { placeholder: 'CVV' } })
+    );
+
+    for (const [commandId, options] of [
+      ['u3', '"not an object"'],
+      ['u4', '{not json'],
+      ['u5', undefined],
+    ] as const) {
+      mockCommandHandler?.({
+        rootTag: 5,
+        formId: 'form-1',
+        commandId,
+        name: 'update',
+        elementType: 'cardCvc',
+        options,
+      });
+      expect(listener).toHaveBeenLastCalledWith(
+        expect.objectContaining({ commandId, options: undefined })
+      );
+    }
+  });
+
   it('drops a command nobody could be answered for, and stops when asked', () => {
     const listener = jest.fn();
     const stop = hostBridge.onCommand(listener);

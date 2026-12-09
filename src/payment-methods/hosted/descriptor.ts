@@ -103,8 +103,8 @@ const UPDATABLE_KEYS = [
   'styles',
 ] as const;
 
-export function readFieldUpdate(raw: unknown): FieldUpdate | null {
-  if (!isRecord(raw)) return null;
+export function readFieldUpdate(raw: unknown): FieldUpdate | undefined {
+  if (!isRecord(raw)) return undefined;
   const update: Record<string, unknown> = {};
   for (const key of UPDATABLE_KEYS) {
     if (key in raw) update[key] = raw[key];

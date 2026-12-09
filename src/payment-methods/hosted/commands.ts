@@ -1,7 +1,7 @@
 import { errorResult, messageOf } from '../core/results';
 import { hostBridge } from './bridge';
 import type { HostBridge, RawCommand } from './bridge';
-import { isElementType, readFieldUpdate } from './descriptor';
+import { isElementType } from './descriptor';
 import { getForm } from './forms';
 import { FormEvent } from './protocol';
 import type { CommandResultPayload, FieldCommandName } from './protocol';
@@ -52,7 +52,7 @@ async function run(command: RawCommand): Promise<Outcome> {
         message: `Form "${command.formId}" has no "${String(elementType)}" field mounted.`,
       };
     }
-    const options = readFieldUpdate(command.options);
+    const options = command.options;
     if (!options) {
       return { ok: false, message: 'An update needs an options object.' };
     }
