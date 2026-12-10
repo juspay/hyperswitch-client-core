@@ -48,7 +48,7 @@ let useWebKit = () => {
       | Some(interface) => interface.postMessage(`{"exitPaymentSheet": ${str}}`)
       | None => ()
       }
-    | _ => Window.postMessageToParent(str, "*")
+    | _ => Window.postMessageToEmbedder(str)
     }
   }
   let sdkInitialised = str => {
@@ -67,7 +67,9 @@ let useWebKit = () => {
       | Some(interface) => interface.postMessage(`{"sdkInitialised": ${str}}`)
       | None => ()
       }
-    | _ => Window.postMessageToParent(str, "*")
+    // Only `{"sdkLoaded": true}`, and the embedding page waits for it before sending the
+    // props: it still goes out when the page's origin can't be known yet.
+    | _ => Window.postMessageToEmbedder(str, ~fallbackToAnyOrigin=true)
     }
   }
   let launchApplePay = str => {
@@ -79,7 +81,7 @@ let useWebKit = () => {
         | Some(launchApplePay) => launchApplePay.postMessage(str)
         | None => ()
         }
-      | None => Window.postMessageToParent(str, "*")
+      | None => Window.postMessageToEmbedder(str)
       }
     | _ => ()
     }
@@ -91,7 +93,7 @@ let useWebKit = () => {
       | Some(interface) => interface.postMessage(`{"launchGPay": ${str}}`)
       | None => ()
       }
-    | _ => Window.postMessageToParent(str, "*")
+    | _ => Window.postMessageToEmbedder(str)
     }
   }
   {exitPaymentSheet, sdkInitialised, launchApplePay, launchGPay}

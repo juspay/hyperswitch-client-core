@@ -276,15 +276,79 @@ let registerEventListener = (str: string, callback) => {
   map->Map.set(str, callback)
 }
 
+type messageSource
+@get external eventSource: ReactEvent.Form.t => Nullable.t<messageSource> = "source"
+@val external currentWindow: messageSource = "window"
+@val @scope("window") external parentWindow: messageSource = "parent"
+
+@get external eventOrigin: ReactEvent.Form.t => string = "origin"
+
+// Window objects are only compared, never wrapped in an option: wrapping reads a property,
+// which throws on a cross-origin window.parent.
+let isMessageFrom = (event, window: messageSource) =>
+  switch event->eventSource->Nullable.toOption {
+  | Some(source) => source === window
+  | None => false
+  }
+
+// Native WebViews post to this window and an embedding page posts from
+// window.parent. Messages from any other frame, popup or opener are ignored.
+let isTrustedMessageSource = event =>
+  event->isMessageFrom(currentWindow) || event->isMessageFrom(parentWindow)
+
+// Origin of the embedding page, as the browser reported it on that page's messages.
+let embedderOriginFromMessages: ref<option<string>> = ref(None)
+
+// The embedding page's origin, from what the browser says about the parent: this page's own
+// when not framed, else its ancestorOrigins, else the origin of the parent's own messages.
+// null when none is known yet (opaque "null" origins included). Never document.referrer: a
+// frame that went through another page on its way here has that page as its referrer.
+let resolveEmbedderOrigin: Nullable.t<string> => Nullable.t<string> = %raw(`
+  function (originFromMessages) {
+    function usable(origin) {
+      return typeof origin === "string" && origin !== "" && origin !== "null" ? origin : null;
+    }
+    try {
+      if (window.parent === window) return usable(window.location.origin);
+      var ancestors = window.location.ancestorOrigins;
+      var fromAncestors = ancestors && ancestors.length > 0 ? usable(ancestors[0]) : null;
+      if (fromAncestors) return fromAncestors;
+      return usable(originFromMessages);
+    } catch (_) {}
+    return null;
+  }
+`)
+
+// Posts to the embedding page only: a page that replaced it in the parent frame must not
+// receive payment status or wallet requests. When the origin is unknown the message is
+// dropped, unless fallbackToAnyOrigin, which is only for messages that carry no payment data.
+let postMessageToEmbedder = (message: string, ~fallbackToAnyOrigin=false) =>
+  switch resolveEmbedderOrigin(
+    embedderOriginFromMessages.contents->Nullable.fromOption,
+  )->Nullable.toOption {
+  | Some(targetOrigin) => postMessageToParent(message, targetOrigin)
+  | None if fallbackToAnyOrigin => postMessageToParent(message, "*")
+  | None =>
+    Console.warn(
+      "Hyperswitch: the embedding page's origin is unknown, so the message was not sent.",
+    )
+  }
+
 let useEventListener = () => {
   React.useEffect0(() => {
     let handleMessage = event => {
       try {
-        let optionalJson =
+        if parentWindow !== currentWindow && event->isMessageFrom(parentWindow) {
+          embedderOriginFromMessages := Some(event->eventOrigin)
+        }
+        let optionalJson = if isTrustedMessageSource(event) {
           event
           ->data
           ->JSON.parseExn
           ->JSON.Decode.object
+        } else {
+          None
+        }
 
         map
         ->Map.keys
