@@ -69,11 +69,10 @@ let make = (
       p.expiryMonth->Nullable.toOption->Option.isSome &&
         p.expiryYear->Nullable.toOption->Option.isSome
     )
-    let bin = p.bin->Nullable.toOption
-    let extendedBin =
-      bin->Option.flatMap(b =>
-        b->String.length >= 8 ? Some(b->String.substring(~start=0, ~end=8)) : None
-      )
+    let (bin, extendedBin) = PaymentEvents.getTruncatedBins(
+      ~digits=p.bin->Nullable.toOption->Option.getOr(""),
+      ~brand=p.brand->Nullable.toOption->Option.getOr(""),
+    )
     let info: PaymentEvents.cardInfo = {
       bin,
       extendedBin,
