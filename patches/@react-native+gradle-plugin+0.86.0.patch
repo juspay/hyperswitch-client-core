@@ -1,5 +1,5 @@
 diff --git a/node_modules/@react-native/gradle-plugin/react-native-gradle-plugin/src/main/kotlin/com/facebook/react/ReactPlugin.kt b/node_modules/@react-native/gradle-plugin/react-native-gradle-plugin/src/main/kotlin/com/facebook/react/ReactPlugin.kt
-index e7859ff..33600f1 100644
+index e7859ff..12f0eff 100644
 --- a/node_modules/@react-native/gradle-plugin/react-native-gradle-plugin/src/main/kotlin/com/facebook/react/ReactPlugin.kt
 +++ b/node_modules/@react-native/gradle-plugin/react-native-gradle-plugin/src/main/kotlin/com/facebook/react/ReactPlugin.kt
 @@ -7,6 +7,7 @@
@@ -43,7 +43,7 @@ index e7859ff..33600f1 100644
          onVariants(selector().all()) { variant ->
            project.configureReactTasks(variant = variant, config = extension)
          }
-@@ -96,13 +105,20 @@ class ReactPlugin : Plugin<Project> {
+@@ -96,13 +105,32 @@ class ReactPlugin : Plugin<Project> {
        configureResources(project, extension)
        configureBuildTypesForApp(project)
      }
@@ -52,6 +52,18 @@ index e7859ff..33600f1 100644
 +      // The Hyperswitch SDK ships its React Native host inside a
 +      // com.android.library module; apply the full app configuration to it.
 +      project.pluginManager.withPlugin("com.android.library", appModuleConfiguration)
++    } else if (project.findProperty("react.internal.libraryModeBundleModule") == "true") {
++      // A Hyperswitch SDK library that ships a bundle of its own and runs it on the SDK's
++      // library-mode app module: only the tasks that build its bundle into its assets, and the
++      // BuildConfig fields an app module gets (public in a published library's BuildConfig).
++      configureBuildConfigFieldsForApp(project, extension)
++      project.pluginManager.withPlugin("com.android.library") {
++        project.extensions.getByType(AndroidComponentsExtension::class.java).apply {
++          onVariants(selector().all()) { variant ->
++            project.configureReactTasks(variant = variant, config = extension)
++          }
++        }
++      }
 +    } else {
 +      project.pluginManager.withPlugin("com.android.library") {
 +        configureCodegen(project, extension, rootExtension, isLibrary = true)
@@ -67,7 +79,7 @@ index e7859ff..33600f1 100644
    }
  
    private fun checkJvmVersion(project: Project) {
-@@ -127,8 +143,8 @@ class ReactPlugin : Plugin<Project> {
+@@ -127,8 +155,8 @@ class ReactPlugin : Plugin<Project> {
  
    /** This function configures Android resources - in this case just the bundle */
    private fun configureResources(project: Project, reactExtension: ReactExtension) {
@@ -78,7 +90,7 @@ index e7859ff..33600f1 100644
        val bundleFileExtension = reactExtension.bundleAssetName.get().substringAfterLast('.', "")
        if (!reactExtension.enableBundleCompression.get() && bundleFileExtension.isNotBlank()) {
          ext.androidResources.noCompress.add(bundleFileExtension)
-@@ -231,16 +247,11 @@ class ReactPlugin : Plugin<Project> {
+@@ -231,16 +259,11 @@ class ReactPlugin : Plugin<Project> {
      // This equivalent to this DSL:
      //
      // android { sourceSets { main { java { srcDirs += "$generatedSrcDir/java" } } } }
@@ -100,7 +112,7 @@ index e7859ff..33600f1 100644
      }
  
      // `preBuild` is one of the base tasks automatically registered by AGP.
-@@ -278,13 +289,24 @@ class ReactPlugin : Plugin<Project> {
+@@ -278,13 +301,24 @@ class ReactPlugin : Plugin<Project> {
      // We add a task called generateAutolinkingPackageList to do not clash with the existing task
      // called generatePackageList. This can to be renamed once we unlink the rn <-> cli
      // dependency.
@@ -126,7 +138,7 @@ index e7859ff..33600f1 100644
          }
  
      // We also need to generate code for C++ Autolinking
-@@ -309,7 +331,7 @@ class ReactPlugin : Plugin<Project> {
+@@ -309,7 +343,7 @@ class ReactPlugin : Plugin<Project> {
  
      // We tell Android Gradle Plugin that inside /build/generated/autolinking/src/main/java there
      // are sources to be compiled as well.
@@ -135,6 +147,37 @@ index e7859ff..33600f1 100644
        onVariants(selector().all()) { variant ->
          variant.sources.java?.addStaticSourceDirectory(
              generatedAutolinkingJavaDir.get().asFile.absolutePath
+diff --git a/node_modules/@react-native/gradle-plugin/react-native-gradle-plugin/src/main/kotlin/com/facebook/react/ReactRootProjectPlugin.kt b/node_modules/@react-native/gradle-plugin/react-native-gradle-plugin/src/main/kotlin/com/facebook/react/ReactRootProjectPlugin.kt
+index 18f0995..b8ea6ce 100644
+--- a/node_modules/@react-native/gradle-plugin/react-native-gradle-plugin/src/main/kotlin/com/facebook/react/ReactRootProjectPlugin.kt
++++ b/node_modules/@react-native/gradle-plugin/react-native-gradle-plugin/src/main/kotlin/com/facebook/react/ReactRootProjectPlugin.kt
+@@ -21,12 +21,15 @@ import org.jetbrains.kotlin.gradle.plugin.extraProperties
+ class ReactRootProjectPlugin : Plugin<Project> {
+   override fun apply(project: Project) {
+     checkLegacyArchProperty(project)
++    // Hyperswitch: the build's React Native app module may be a library of another name
++    // (react.internal.appModulePath, for example the SDK's shared React Native module).
++    val appModulePath = project.findProperty("react.internal.appModulePath")?.toString() ?: ":app"
+     project.subprojects { subproject ->
+       // As the :app project (i.e. ReactPlugin) configures both namespaces and JVM toolchains
+       // for libraries, its evaluation must happen before the libraries' evaluation.
+       // Eventually the configuration of namespace/JVM toolchain can be moved inside this plugin.
+-      if (subproject.path != ":app") {
+-        subproject.evaluationDependsOn(":app")
++      if (subproject.path != appModulePath) {
++        subproject.evaluationDependsOn(appModulePath)
+       }
+       // We set the New Architecture properties to true for all subprojects. So that
+       // libraries don't need to be modified and can keep on using the isNewArchEnabled()
+@@ -44,7 +47,7 @@ class ReactRootProjectPlugin : Plugin<Project> {
+     // tasks. This is necessary in order to have all the codegen generated code before the CMake
+     // configuration build kicks in.
+     project.gradle.projectsEvaluated {
+-      val appProject = project.rootProject.subprojects.find { it.name == "app" }
++      val appProject = project.rootProject.findProject(appModulePath)
+       val appPreBuild = appProject?.tasks?.findByName("preBuild")
+       if (appPreBuild != null) {
+         // Find all other subprojects' preBuild tasks
 diff --git a/node_modules/@react-native/gradle-plugin/react-native-gradle-plugin/src/main/kotlin/com/facebook/react/tasks/GeneratePackageListTask.kt b/node_modules/@react-native/gradle-plugin/react-native-gradle-plugin/src/main/kotlin/com/facebook/react/tasks/GeneratePackageListTask.kt
 index 1156bc2..4d09c01 100644
 --- a/node_modules/@react-native/gradle-plugin/react-native-gradle-plugin/src/main/kotlin/com/facebook/react/tasks/GeneratePackageListTask.kt
