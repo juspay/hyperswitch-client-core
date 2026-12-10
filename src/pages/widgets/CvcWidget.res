@@ -101,7 +101,6 @@ let make = () => {
       placeholder={nativeProp.configuration.placeholder.cvv->Option.getOr(
         localeObject.cvcTextLabel,
       )}
-      returnKeyType=#done
       animateLabel={localeObject.cvcTextLabel}
       keyboardType=#"number-pad"
       enableCrossIcon=false
