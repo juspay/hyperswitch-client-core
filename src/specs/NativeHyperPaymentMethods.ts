@@ -8,6 +8,8 @@ export type CommandEvent = {
   name: string;
   elementType?: string;
   providerData?: string;
+  /* JSON, for the field "update" command. */
+  options?: string;
 };
 
 export interface Spec extends TurboModule {

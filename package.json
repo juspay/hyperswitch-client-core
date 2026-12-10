@@ -161,6 +161,9 @@
     "setupFiles": [
       "@react-native/jest-preset/jest/setup.js",
       "<rootDir>/jest.setup.js"
+    ],
+    "setupFilesAfterEnv": [
+      "<rootDir>/src/payment-methods/__fixtures__/jestSetup.ts"
     ]
   },
   "config": {
