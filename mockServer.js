@@ -4,6 +4,10 @@ require('dotenv').config();
 
 const app = express();
 const PORT = process.env.PORT || 5252;
+// Loopback only by default: this server holds the secret key. Its own variable, so a
+// HOST set for another tool cannot expose it. Set MOCK_SERVER_HOST=0.0.0.0 only to
+// reach it from a physical device on your network.
+const HOST = process.env.MOCK_SERVER_HOST || '127.0.0.1';
 
 let mockData;
 try {
@@ -51,7 +55,21 @@ const logger = {
   },
 };
 
-app.use(cors());
+// Only local pages (e.g. the web demo on localhost:8083) may call this server
+// from a browser. Requests without an Origin header (native apps, curl) are
+// allowed; requests from any other site are refused before they run.
+const LOCAL_ORIGIN = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/;
+app.use((req, res, next) => {
+  const origin = req.headers.origin;
+  if (origin && !LOCAL_ORIGIN.test(origin)) {
+    return res.status(403).json({
+      error: 'Origin not allowed',
+      timestamp: new Date().toISOString(),
+    });
+  }
+  next();
+});
+app.use(cors({origin: LOCAL_ORIGIN}));
 app.use(express.json());
 
 const HYPERSWITCH_SECRET_KEY = process.env.HYPERSWITCH_SECRET_KEY;
@@ -107,52 +125,14 @@ app.get('/health', (req, res) => {
   });
 });
 
-app.get('/create-payment-intent', async (req, res) => {
-  try {
-    // Account-specific IDs come from .env when set; they override mockData.
-    const paymentData = {
-      ...mockData.paymentIntentBody,
-      amount: 100,
-      currency: 'USD',
-    };
-
-    if (process.env.HYPERSWITCH_CUSTOMER_ID) {
-      paymentData.customer_id = process.env.HYPERSWITCH_CUSTOMER_ID;
-    }
-
-    if (process.env.PROFILE_ID) {
-      paymentData.profile_id = process.env.PROFILE_ID;
-    }
-
-    logger.debug('Creating payment intent with data', paymentData);
-
-    const response = await makeHyperswitchRequest('/payments', {
-      method: 'POST',
-      body: JSON.stringify(paymentData),
-    });
-
-    logger.debug('Payment intent created successfully', {
-      payment_id: response.data.payment_id,
-    });
-
-    res.json({
-      publishableKey: HYPERSWITCH_PUBLISHABLE_KEY,
-      sdkAuthorization: response.data.sdk_authorization,
-      paymentId: response.data.payment_id,
-      profileId: PROFILE_ID,
-    });
-  } catch (error) {
-    logger.error(
-      'Error creating payment intent',
-      error.response?.data || error.message,
-    );
-
-    res.status(error.response?.status || 500).json({
-      error: 'Failed to create payment intent',
-      details: error.response?.data || error.message,
-      timestamp: new Date().toISOString(),
-    });
-  }
+// Creating a payment changes state, so it is POST only: a page on another site can
+// make a browser send a GET without an Origin header, which the check above lets
+// through. Callers send the payment they want, e.g. {"amount": 100, "currency": "USD"}.
+app.get('/create-payment-intent', (req, res) => {
+  res.set('Allow', 'POST').status(405).json({
+    error: 'Use POST /create-payment-intent',
+    timestamp: new Date().toISOString(),
+  });
 });
 
 app.post('/create-payment-intent', async (req, res) => {
@@ -334,6 +314,13 @@ app.post('/update-payment', async (req, res) => {
   try {
     const {paymentId, ...updateFields} = req.body;
 
+    if (typeof paymentId !== 'string' || !/^[A-Za-z0-9_-]+$/.test(paymentId)) {
+      return res.status(400).json({
+        error: 'Invalid paymentId',
+        timestamp: new Date().toISOString(),
+      });
+    }
+
     logger.debug('Updating payment intent with data', updateFields);
 
     const response = await makeHyperswitchRequest(`/payments/${paymentId}`, {
@@ -380,8 +367,13 @@ app.use((req, res) => {
 });
 
 app
-  .listen(PORT, '0.0.0.0', () => {
-    logger.info(`🚀 Hyperswitch server running on port ${PORT}`);
+  .listen(PORT, HOST, () => {
+    logger.info(`🚀 Hyperswitch server running on ${HOST}:${PORT}`);
+    if (!['127.0.0.1', 'localhost', '::1'].includes(HOST)) {
+      logger.warn(
+        `Listening on ${HOST}: anyone on your network can create payments with your secret key.`,
+      );
+    }
     logger.info(`📋 Health check: http://localhost:${PORT}/health`);
     logger.info(
       `💳 Create payment: POST http://localhost:${PORT}/create-payment-intent`,

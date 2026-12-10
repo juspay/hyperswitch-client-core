@@ -2,8 +2,8 @@
 // starts unchanged on an internal port:
 //   - POST/GET/DELETE /scenario, GET /scenarios, GET /scenario/last-payment: select and inspect a
 //     test scenario (scenarios.js)
-//   - GET /create-payment-intent while a scenario with a `body` is active: creates that scenario's
-//     payment intent
+//   - POST /create-payment-intent while a scenario with a `body` is active: creates that scenario's
+//     payment intent (GET too, until the demo apps send POST; see below)
 //   - every other request: forwarded to mockServer.js as it is
 // With no scenario selected the demo apps get exactly what `yarn server` gives them.
 //
@@ -217,17 +217,25 @@ const HOP_BY_HOP = new Set([
   'expect',
   'content-length',
 ]);
-const forward = async (req, res) => {
+// `as` sends the request on with another method and JSON body.
+const forward = async (req, res, as) => {
   const headers = Object.fromEntries(
     Object.entries(req.headers).filter(([name]) => !HOP_BY_HOP.has(name)),
   );
+  let method = req.method;
+  let requestBody = req.body;
+  if (as) {
+    method = as.method;
+    requestBody = Buffer.from(JSON.stringify(as.json));
+    headers['content-type'] = 'application/json';
+  }
   const hasBody =
-    !['GET', 'HEAD'].includes(req.method) && Buffer.isBuffer(req.body) && req.body.length > 0;
+    !['GET', 'HEAD'].includes(method) && Buffer.isBuffer(requestBody) && requestBody.length > 0;
   try {
     const response = await fetch(`${BACKEND}${req.originalUrl}`, {
-      method: req.method,
+      method,
       headers,
-      body: hasBody ? req.body : undefined,
+      body: hasBody ? requestBody : undefined,
     });
     const body = Buffer.from(await response.arrayBuffer());
     const type = response.headers.get('content-type');
@@ -444,14 +452,14 @@ app.get('/scenario/last-payment', async (req, res) => {
   }
 });
 
-app.get('/create-payment-intent', async (req, res) => {
+const createPaymentIntent = async (req, res, as) => {
   if (activeScenario && scenarios[activeScenario.name].body) {
     return createScenarioPaymentIntent(res);
   }
   // No scenario, or one without a body: mockServer.js creates the intent. Remember its id so
   // /scenario/last-payment also works for such scenarios.
   const state = activeScenario;
-  const result = await forward(req, res);
+  const result = await forward(req, res, as);
   if (state && result && result.status === 200) {
     try {
       state.lastPaymentId = JSON.parse(result.body.toString('utf8')).paymentId;
@@ -459,7 +467,16 @@ app.get('/create-payment-intent', async (req, res) => {
       // not JSON: leave lastPaymentId as it was
     }
   }
-});
+};
+
+app.post('/create-payment-intent', (req, res) => createPaymentIntent(req, res));
+
+// The Android and iOS demo apps still ask with GET. mockServer.js creates payments on POST only,
+// so this sends their request on as the POST they will make, with the payment they got before.
+// Remove once the demo apps send POST.
+app.get('/create-payment-intent', (req, res) =>
+  createPaymentIntent(req, res, {method: 'POST', json: {amount: 100, currency: 'USD'}}),
+);
 
 // Payment method sessions use the v2 API, whose customers are separate from the v1 customers that
 // payment intents and scenarios use. With PMM_CUSTOMER_ID (a v2 customer id) in .env, sessions are
@@ -480,15 +497,17 @@ app.post('/create-payment-method-session', (req, res) => {
   return forward(req, res);
 });
 
-app.use(forward);
+// Not app.use(forward): Express would pass `next` as `as`.
+app.use((req, res) => forward(req, res));
 
-// loopback-only.js keeps mockServer.js off the network (it listens on 0.0.0.0 by itself).
+// mockServer.js stays off the network: MOCK_SERVER_HOST pins it to loopback, and loopback-only.js
+// turns any 0.0.0.0 listen into 127.0.0.1 as well.
 const backend = spawn(
   process.execPath,
   ['-r', path.join(__dirname, 'loopback-only.js'), path.join(ROOT, 'mockServer.js')],
   {
     cwd: ROOT,
-    env: {...process.env, PORT: String(BACKEND_PORT)},
+    env: {...process.env, PORT: String(BACKEND_PORT), MOCK_SERVER_HOST: '127.0.0.1'},
     stdio: ['ignore', 'pipe', 'pipe'],
   },
 );

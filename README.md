@@ -50,6 +50,19 @@ yarn run server     # This starts the mock server
 yarn run re:start   # This initiates the Rescript compiler
 ```
 
+The mock server creates payments with your secret key, so it listens on `127.0.0.1` only. Simulators and
+emulators reach it there (the Android emulator as `10.0.2.2:5252`). Payments are created with
+`POST /create-payment-intent` and a JSON body such as `{"amount": 100, "currency": "USD"}`.
+
+To use a physical device, opt in to your local network explicitly:
+
+```sh
+MOCK_SERVER_HOST=0.0.0.0 yarn run server
+```
+
+Anyone on that network can then create payments with your key, so do this only on a network you trust. A
+`HOST` variable set for other tools is ignored.
+
 ### Starting the Metro Server
 
 To begin the metro server for native app development:

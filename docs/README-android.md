@@ -118,6 +118,7 @@ This automatically launches the Hyperswitch payment sheet and handles callbacks.
 |---|---|
 | Gradle sync fails | Click **Sync Project with Gradle Files** |
 | Backend not reachable from emulator | Use `http://10.0.2.2:5252` instead of `localhost` |
+| Backend not reachable from a physical device | Start it with `MOCK_SERVER_HOST=0.0.0.0 yarn run server` (trusted networks only) and use your computer's LAN address |
 | SDK build failed | Run `cd android && ./gradlew assembleDebug` (only if doing local SDK build) |
 | Emulator not starting | Enable virtualization (VT-x / AMD-V) in BIOS |
 

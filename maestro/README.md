@@ -115,15 +115,17 @@ internal port and stands in front of it:
 | `POST /scenario {"name"}` | e2e server: activates a scenario; `400` bad body, `404` unknown, `412` + missing `.env` names, `502` if preparing saved cards failed |
 | `GET /scenario`, `DELETE /scenario`, `GET /scenarios` | e2e server: show / clear / list with availability |
 | `GET /scenario/last-payment` | e2e server: sandbox record of the latest intent created for the active scenario |
-| `GET /create-payment-intent` | e2e server while a scenario with a `body` is active; otherwise `mockServer.js` |
+| `POST /create-payment-intent` | e2e server while a scenario with a `body` is active; otherwise `mockServer.js` |
+| `GET /create-payment-intent` | as `POST` with `{"amount": 100, "currency": "USD"}`, for demo apps that still use `GET` (`mockServer.js` answers `GET` with `405`) |
 | everything else | `mockServer.js`, forwarded as it is |
 
 With no scenario selected the demo apps get exactly what `yarn server` gives them.
 
 Both servers listen on `127.0.0.1` only, so nothing else on the network can reach them (their answers carry the
 publishable key, and `mockServer.js` creates payments with the secret key). The Android emulator reaches the
-host's loopback as `10.0.2.2`. `mockServer.js` listens on `0.0.0.0` by itself; `loopback-only.js`, preloaded
-when the e2e server starts it, keeps it on `127.0.0.1` without changing the file.
+host's loopback as `10.0.2.2`. `mockServer.js` listens on `127.0.0.1` unless `MOCK_SERVER_HOST` is set; the e2e
+server starts it with `MOCK_SERVER_HOST=127.0.0.1`, and `loopback-only.js` turns any `0.0.0.0` listen into
+`127.0.0.1` too.
 
 `maestro/server/scenarios.js` defines the payment intent each flow gets (options at the top of the file).
 `open_payment_sheet.yaml` sends `SCENARIO` to the server **before** `launchApp`, because the app creates its
