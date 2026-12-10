@@ -1,5 +1,6 @@
 import { createContext } from 'react';
 import type { ProviderAdapter } from './ProviderAdapter';
+import type { FormLog } from '../logging/formLog';
 import type { MountedField } from './savedCard';
 import type {
   Appearance,
@@ -32,6 +33,9 @@ export interface FormContextValue {
   ) => void;
 
   forgetField: (elementType: ElementType, owner?: object) => void;
+
+  /* The form's logs; absent outside a session. */
+  log?: FormLog;
 }
 
 export type { MountedField };

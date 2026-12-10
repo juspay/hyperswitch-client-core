@@ -80,7 +80,9 @@ describe('sdkAuthorization', () => {
 describe('readVaultDetails', () => {
   it('maps the documented VGS shape onto VgsVaultData', () => {
     const result = readVaultDetails(
-      sessionBody({ vgs: { external_vault_id: 'tnt_abc', sdk_env: 'sandbox' } }),
+      sessionBody({
+        vgs: { external_vault_id: 'tnt_abc', sdk_env: 'sandbox' },
+      }),
       VALID_AUTH
     );
     expect(result).toEqual({
@@ -93,16 +95,19 @@ describe('readVaultDetails', () => {
   });
 
   it('reads the Hyperswitch vault off vault_details, ahead of external', () => {
-    const result = readVaultDetails({
-      id: '0a_pms_0192',
-      vault_details: {
-        vault_type: 'hyperswitch',
-        vault_data: { sdk_authorization: 'auth_123' },
+    const result = readVaultDetails(
+      {
+        id: '0a_pms_0192',
+        vault_details: {
+          vault_type: 'hyperswitch',
+          vault_data: { sdk_authorization: 'auth_123' },
+        },
+        external_vault_details: {
+          vgs: { external_vault_id: 'tnt_abc', sdk_env: 'sandbox' },
+        },
       },
-      external_vault_details: {
-        vgs: { external_vault_id: 'tnt_abc', sdk_env: 'sandbox' },
-      },
-    }, VALID_AUTH);
+      VALID_AUTH
+    );
     expect(result).toEqual({
       ok: true,
       vaultDetails: {
@@ -113,12 +118,15 @@ describe('readVaultDetails', () => {
   });
 
   it('falls through to external_vault_details when vault_details names another vault', () => {
-    const result = readVaultDetails({
-      vault_details: { vault_type: 'something_else', vault_data: {} },
-      external_vault_details: {
-        vgs: { external_vault_id: 'tnt_abc', sdk_env: 'sandbox' },
+    const result = readVaultDetails(
+      {
+        vault_details: { vault_type: 'something_else', vault_data: {} },
+        external_vault_details: {
+          vgs: { external_vault_id: 'tnt_abc', sdk_env: 'sandbox' },
+        },
       },
-    }, VALID_AUTH);
+      VALID_AUTH
+    );
     expect(result.ok && result.vaultDetails.vaultType).toBe('vgs');
   });
 
@@ -139,8 +147,7 @@ describe('readVaultDetails', () => {
   });
 
   it('falls back to the Hyperswitch vault when the session names no external vault', () => {
-    const result = readVaultDetails(sessionBody(undefined), VALID_AUTH);
-    expect(result).toEqual({
+    expect(readVaultDetails(sessionBody(undefined), VALID_AUTH)).toEqual({
       ok: true,
       vaultDetails: {
         vaultType: 'hyperswitch',
@@ -194,14 +201,117 @@ describe('fetchVaultDetails', () => {
     );
   });
 
-  it('refuses INTEG without customEndpoints, since it has no public host', async () => {
-    const result = await fetchVaultDetails({
+  it('uses the EU host for PROD_EU', async () => {
+    fetchMock.mockResolvedValue(
+      okResponse(sessionBody({ vgs: { external_vault_id: 'x' } }))
+    );
+    await fetchVaultDetails({
+      sdkAuthorization: VALID_AUTH,
+      environment: 'PROD_EU',
+    });
+    expect(fetchMock.mock.calls[0]![0]).toBe(
+      'https://eu.hyperswitch.io/api/v1/payment-method-sessions/0a_pms_0192'
+    );
+  });
+
+  it('uses the INTEG host when asked for it, as the vault does', async () => {
+    fetchMock.mockResolvedValue(
+      okResponse(sessionBody({ vgs: { external_vault_id: 'x' } }))
+    );
+    await fetchVaultDetails({
       sdkAuthorization: VALID_AUTH,
       environment: 'INTEG',
     });
-    expect(result.ok).toBe(false);
-    expect(!result.ok && result.message).toMatch(/no public host/);
+    expect(fetchMock.mock.calls[0]![0]).toBe(
+      'https://integ.hyperswitch.io/api/v1/payment-method-sessions/0a_pms_0192'
+    );
+  });
+
+  it('treats an unrecognised environment as PROD', async () => {
+    fetchMock.mockResolvedValue(
+      okResponse(sessionBody({ vgs: { external_vault_id: 'x' } }))
+    );
+    await fetchVaultDetails({
+      sdkAuthorization: VALID_AUTH,
+      environment: 'production' as never,
+    });
+    expect(fetchMock.mock.calls[0]![0]).toBe(
+      'https://live.hyperswitch.io/api/v1/payment-method-sessions/0a_pms_0192'
+    );
+  });
+
+  it('refuses a blank or disallowed backend without calling the network', async () => {
+    for (const customEndpoints of [
+      { commonEndpoint: '  ' },
+      { overrideEndpoints: { customBackendEndpoint: '' } },
+      { commonEndpoint: 'http://proxy.acme.test/api' },
+      { commonEndpoint: 'http://localhost:8080/api' },
+      { commonEndpoint: 'https://user:pass@vault.acme.test/api' },
+      { commonEndpoint: 'https://vault.acme.test/api?key=1' },
+      { commonEndpoint: 'https://vault.acme.test/api#key' },
+    ]) {
+      const result = await fetchVaultDetails({
+        sdkAuthorization: VALID_AUTH,
+        environment: 'PROD',
+        customEndpoints,
+      });
+      expect(result.ok).toBe(false);
+      expect(!result.ok && result.message).toMatch(/blank or not allowed/);
+    }
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('reads malformed customEndpoints from JavaScript as absent instead of throwing', async () => {
+    fetchMock.mockResolvedValue(
+      okResponse(sessionBody({ vgs: { external_vault_id: 'x' } }))
+    );
+    for (const customEndpoints of [
+      {},
+      { overrideEndpoints: undefined },
+      { overrideEndpoints: null },
+      { commonEndpoint: 42 },
+      'https://vault.acme.test',
+    ]) {
+      fetchMock.mockClear();
+      const result = await fetchVaultDetails({
+        sdkAuthorization: VALID_AUTH,
+        customEndpoints: customEndpoints as never,
+      });
+      expect(result.ok).toBe(true);
+      expect(fetchMock.mock.calls[0]![0]).toBe(
+        'https://live.hyperswitch.io/api/v1/payment-method-sessions/0a_pms_0192'
+      );
+    }
+  });
+
+  it('allows http to localhost outside PROD, as the vault does', async () => {
+    fetchMock.mockResolvedValue(
+      okResponse(sessionBody({ vgs: { external_vault_id: 'x' } }))
+    );
+    await fetchVaultDetails({
+      sdkAuthorization: VALID_AUTH,
+      environment: 'SANDBOX',
+      customEndpoints: { commonEndpoint: 'http://localhost:8080/api/' },
+    });
+    expect(fetchMock.mock.calls[0]![0]).toBe(
+      'http://localhost:8080/api/v1/payment-method-sessions/0a_pms_0192'
+    );
+  });
+
+  it("takes commonEndpoint ahead of an override, in the vault's order", async () => {
+    fetchMock.mockResolvedValue(
+      okResponse(sessionBody({ vgs: { external_vault_id: 'x' } }))
+    );
+    await fetchVaultDetails({
+      sdkAuthorization: VALID_AUTH,
+      customEndpoints: {
+        commonEndpoint: 'https://vault.acme.test/api',
+        overrideEndpoints: { customBackendEndpoint: 'https://other.acme.test' },
+      } as never,
+    });
+    expect(fetchMock.mock.calls[0]![0]).toBe(
+      'https://vault.acme.test/api/v1/payment-method-sessions/0a_pms_0192'
+    );
   });
 
   it('reads an overrideEndpoints backend endpoint', async () => {

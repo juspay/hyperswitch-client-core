@@ -6,6 +6,7 @@ import { createFieldOwners, SOLE_OWNER } from './fieldOwners';
 import { checkConfiguration } from './savedCard';
 import { tokenizedCardOf } from './results';
 import type { ProviderAdapter } from './ProviderAdapter';
+import type { FormLog } from '../logging/formLog';
 import type {
   Appearance,
   CardDetails,
@@ -28,6 +29,8 @@ export interface FormCore {
   readonly fields: Partial<Record<ElementType, FieldChange>>;
   readonly mounted: MountedFields;
   details: Partial<CardDetails>;
+  /* The form's logs; absent outside a session. */
+  readonly log?: FormLog;
   subscribe(listener: () => void): () => void;
   notify(): void;
   registerField(
@@ -43,7 +46,8 @@ export interface FormCore {
 export function createFormCore(
   adapter: ProviderAdapter,
   appearances: readonly Appearance[],
-  readyTimeoutMs?: number
+  readyTimeoutMs?: number,
+  log?: FormLog
 ): FormCore {
   const listeners = new Set<() => void>();
   const session = createFormSession(
@@ -65,6 +69,7 @@ export function createFormCore(
     fields: {},
     mounted: {},
     details: {},
+    ...(log ? { log } : {}),
 
     subscribe(listener) {
       listeners.add(listener);
@@ -93,21 +98,25 @@ export function createFormCore(
 
     tokenize(providerData?: unknown) {
       /* A call made while one is out joins it, card and all: the vault answers
-         once, for the card the first call read. */
+         once, for the card the first call read. It is logged once, too. */
       if (pending) return pending;
-      const problem = checkConfiguration(core.vaultType, core.mounted);
-      if (problem) return Promise.resolve(problem);
+      const run = (): Promise<TokenizeResult> => {
+        const problem = checkConfiguration(core.vaultType, core.mounted);
+        if (problem) return Promise.resolve(problem);
 
-      /* Read as the request leaves: a saved card picked, or digits typed, while the
-         vault works must not relabel the card it is tokenizing. */
-      const savedCard = savedCardOf(core.mounted);
-      const card = tokenizedCardOf(core.details);
-      const request = session.tokenize(providerData).then((result) => {
-        core.status = session.status;
-        core.notify();
-        if (result.status !== 'success') return result;
-        return withSavedCard(card ? { ...result, card } : result, savedCard);
-      });
+        /* Read as the request leaves: a saved card picked, or digits typed, while the
+           vault works must not relabel the card it is tokenizing. */
+        const savedCard = savedCardOf(core.mounted);
+        const card = tokenizedCardOf(core.details);
+        return session.tokenize(providerData).then((result) => {
+          core.status = session.status;
+          core.notify();
+          if (result.status !== 'success') return result;
+          return withSavedCard(card ? { ...result, card } : result, savedCard);
+        });
+      };
+      /* The log runs the request at once, so the card is still read as it leaves. */
+      const request = log ? log.tokenize(core.vaultType, adapter, run) : run();
       const joined = request.finally(() => {
         if (pending === joined) pending = undefined;
       });

@@ -11,3 +11,11 @@ export interface HyperswitchConfiguration {
   environment?: HyperswitchEnvironment;
   customEndpoints?: CommonEndpoint | OverrideEndpoints;
 }
+
+export function environmentOf(environment: unknown): HyperswitchEnvironment {
+  return environment === 'PROD_EU' ||
+    environment === 'SANDBOX' ||
+    environment === 'INTEG'
+    ? environment
+    : 'PROD';
+}
