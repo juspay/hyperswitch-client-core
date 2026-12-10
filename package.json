@@ -266,6 +266,7 @@
     "ignore-walk/minimatch": "^11.0.1",
     "libnpmdiff/minimatch": "^11.0.1",
     "npm/minimatch": "^11.0.1",
+    "sockjs/websocket-driver": "^0.8.3",
     "sockjs/uuid": "^11.1.1"
   },
   "engines": {
