@@ -15,8 +15,10 @@ interface SurfaceBoundaryProps {
 
 /* A render error in a Payment Methods root would otherwise reach React Native's
    fatal handler, which ends the app in a release build. The root shows nothing
-   instead, and its native owner is told. Only a fixed message is sent: an
-   error's own text could quote what a field held. */
+   instead, and its native owner is told, with a fixed message: an error's own
+   text could quote what a field held. That keeps the text out of what the native
+   SDK and the app receive, not out of the device log: React Native still prints
+   a caught render error, its text included, as it does in any app. */
 export class SurfaceBoundary extends Component<
   SurfaceBoundaryProps,
   { failed: boolean }
@@ -28,7 +30,13 @@ export class SurfaceBoundary extends Component<
   }
 
   componentDidCatch() {
-    this.props.onError();
+    /* React treats an error thrown here as uncaught, which would end the app
+       after all. The root already shows nothing; a report that fails is dropped. */
+    try {
+      this.props.onError();
+    } catch {
+      /* Nothing more to do. */
+    }
   }
 
   render() {
