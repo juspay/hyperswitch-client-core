@@ -5,6 +5,15 @@ import type { FormStatus, TokenizeResult } from './types';
 
 const DEFAULT_READY_TIMEOUT_MS = 10_000;
 
+/* How long the vault may take to answer a tokenize. Its request has no time
+   limit of its own (React Native's Android client sets none by default), and
+   every later call joins the one under way (here, in formCore and in the
+   hosted commands), so a call that never settled would hold the form for
+   good. Past it the call is answered unknown_outcome, since the request may
+   still have reached the vault; the next call starts a new request, and the
+   vault's late answer is dropped. */
+export const TOKENIZE_TIMEOUT_MS = 60_000;
+
 export interface CreateFormSessionOptions {
   readyTimeoutMs?: number;
 }
@@ -74,13 +83,32 @@ export function createFormSession(
     }
 
     status = 'tokenizing';
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<TokenizeResult>((resolve) => {
+      timer = setTimeout(
+        () =>
+          resolve(
+            errorResult(
+              vaultType,
+              'unknown_outcome',
+              'The vault did not answer in time. The card may or may not have been saved.'
+            )
+          ),
+        TOKENIZE_TIMEOUT_MS
+      );
+    });
     try {
-      const result = await adapter.tokenize(collector, providerData);
+      const result = await Promise.race([
+        adapter.tokenize(collector, providerData),
+        late,
+      ]);
       status = 'ready';
       return result;
     } catch (error) {
       status = 'ready';
       return errorResult(vaultType, 'tokenization_failed', messageOf(error));
+    } finally {
+      clearTimeout(timer);
     }
   }
 

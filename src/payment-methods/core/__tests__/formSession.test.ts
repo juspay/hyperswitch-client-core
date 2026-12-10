@@ -1,5 +1,5 @@
 import { describe, it, expect, jest } from '@jest/globals';
-import { createFormSession } from '../formSession';
+import { createFormSession, TOKENIZE_TIMEOUT_MS } from '../formSession';
 import type { ProviderAdapter } from '../ProviderAdapter';
 import type { TokenizeResult } from '../types';
 
@@ -103,5 +103,32 @@ describe('createFormSession', () => {
     await first;
     expect(tokenize).toHaveBeenCalledTimes(1);
     expect(session.status).toBe('ready');
+  });
+
+  it('answers unknown_outcome when the vault never answers, and the next call asks again', async () => {
+    jest.useFakeTimers();
+    try {
+      const tokenize = jest
+        .fn<ProviderAdapter['tokenize']>()
+        .mockImplementationOnce(() => new Promise<TokenizeResult>(() => {}))
+        .mockImplementation(async () => success);
+      const session = createFormSession(fakeAdapter(tokenize));
+      session.attachCollector({});
+
+      const first = session.tokenize();
+      jest.advanceTimersByTime(TOKENIZE_TIMEOUT_MS);
+      const result = await first;
+      expect(errorOf(result)).toMatchObject({
+        code: 'unknown_outcome',
+        type: 'api_error',
+      });
+      expect(session.status).toBe('ready');
+
+      await expect(session.tokenize()).resolves.toEqual(success);
+      expect(tokenize).toHaveBeenCalledTimes(2);
+      expect(jest.getTimerCount()).toBe(0);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 });
