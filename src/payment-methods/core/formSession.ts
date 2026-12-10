@@ -5,13 +5,14 @@ import type { FormStatus, TokenizeResult } from './types';
 
 const DEFAULT_READY_TIMEOUT_MS = 10_000;
 
-/* How long the vault may take to answer a tokenize. Its request has no time
-   limit of its own (React Native's Android client sets none by default), and
-   every later call joins the one under way (here, in formCore and in the
-   hosted commands), so a call that never settled would hold the form for
-   good. Past it the call is answered unknown_outcome, since the request may
-   still have reached the vault; the next call starts a new request, and the
-   vault's late answer is dropped. */
+/* How long a tokenize may take before it is answered. Every later call joins
+   the one under way (here, in formCore and in the hosted commands), so one
+   that never settled would hold the form for good. Past it the call is
+   answered unknown_outcome, since the request may still have reached the
+   vault. This is the backstop: the vault's request may still be running then,
+   and a vault that joins its own request (the Hyperswitch vault does) gives
+   the next call that same request. The Hyperswitch vault ends its request
+   sooner, at its own time limit, and a call after that starts a new one. */
 export const TOKENIZE_TIMEOUT_MS = 60_000;
 
 export interface CreateFormSessionOptions {

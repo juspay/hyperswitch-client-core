@@ -1,6 +1,7 @@
 import { describe, it, expect, jest } from '@jest/globals';
 import { createFormSession, TOKENIZE_TIMEOUT_MS } from '../formSession';
 import type { ProviderAdapter } from '../ProviderAdapter';
+import { errorResult } from '../results';
 import type { TokenizeResult } from '../types';
 
 const success: TokenizeResult = {
@@ -105,30 +106,76 @@ describe('createFormSession', () => {
     expect(session.status).toBe('ready');
   });
 
-  it('answers unknown_outcome when the vault never answers, and the next call asks again', async () => {
+  it('answers every call in time, even when the vault gives each one its same stuck request', async () => {
     jest.useFakeTimers();
     try {
-      const tokenize = jest
-        .fn<ProviderAdapter['tokenize']>()
-        .mockImplementationOnce(() => new Promise<TokenizeResult>(() => {}))
-        .mockImplementation(async () => success);
+      const vault = joiningVault(() => new Promise<TokenizeResult>(() => {}));
+      const tokenize = jest.fn(vault.tokenize);
       const session = createFormSession(fakeAdapter(tokenize));
       session.attachCollector({});
 
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        const call = session.tokenize();
+        jest.advanceTimersByTime(TOKENIZE_TIMEOUT_MS);
+        expect(errorOf(await call)).toMatchObject({
+          code: 'unknown_outcome',
+          type: 'api_error',
+        });
+        expect(session.status).toBe('ready');
+      }
+      expect(tokenize).toHaveBeenCalledTimes(2);
+      expect(vault.requests()).toBe(1);
+      expect(jest.getTimerCount()).toBe(0);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('starts a new request once the vault has ended its own at its time limit', async () => {
+    jest.useFakeTimers();
+    try {
+      const vaultTimeoutMs = TOKENIZE_TIMEOUT_MS - 15_000;
+      const vaultTimedOut = errorResult(
+        'vgs',
+        'unknown_outcome',
+        'The vault did not respond in time; the outcome is unknown.'
+      );
+      const vault = joiningVault((request) =>
+        request === 1
+          ? new Promise<TokenizeResult>((resolve) =>
+              setTimeout(() => resolve(vaultTimedOut), vaultTimeoutMs)
+            )
+          : Promise.resolve(success)
+      );
+      const session = createFormSession(fakeAdapter(vault.tokenize));
+      session.attachCollector({});
+
       const first = session.tokenize();
-      jest.advanceTimersByTime(TOKENIZE_TIMEOUT_MS);
-      const result = await first;
-      expect(errorOf(result)).toMatchObject({
-        code: 'unknown_outcome',
-        type: 'api_error',
-      });
-      expect(session.status).toBe('ready');
+      jest.advanceTimersByTime(vaultTimeoutMs);
+      expect(await first).toBe(vaultTimedOut);
 
       await expect(session.tokenize()).resolves.toEqual(success);
-      expect(tokenize).toHaveBeenCalledTimes(2);
+      expect(vault.requests()).toBe(2);
       expect(jest.getTimerCount()).toBe(0);
     } finally {
       jest.useRealTimers();
     }
   });
 });
+
+/* Like the Hyperswitch vault: a tokenize made while its request runs gets
+   that same request, and only a call after it has ended starts a new one. */
+function joiningVault(request: (number: number) => Promise<TokenizeResult>) {
+  let inFlight: Promise<TokenizeResult> | undefined;
+  let requests = 0;
+  const tokenize: ProviderAdapter['tokenize'] = () => {
+    if (!inFlight) {
+      requests += 1;
+      inFlight = request(requests).finally(() => {
+        inFlight = undefined;
+      });
+    }
+    return inFlight;
+  };
+  return { tokenize, requests: () => requests };
+}

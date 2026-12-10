@@ -3,6 +3,7 @@ import { act, render } from '@testing-library/react-native';
 
 import { createMockAdapter } from '../../__fixtures__/mockAdapter';
 import type { ProviderAdapter } from '../../core/ProviderAdapter';
+import { errorResult } from '../../core/results';
 import type { TokenizeResult } from '../../core/types';
 import { registerAdapter } from '../../providers/registry';
 import type { HostBridge, RawCommand } from '../bridge';
@@ -33,19 +34,42 @@ afterEach(() => {
   jest.useRealTimers();
 });
 
-/* A vault whose first request never settles, as a request on a connection that
-   hangs; later requests answer at once. */
-function start() {
+/* The Hyperswitch vault ends a request at its own time limit, under ours. */
+const VAULT_LIMIT_MS = TOKENIZE_TIMEOUT_MS - 15_000;
+const vaultTimedOut = errorResult(
+  'vgs',
+  'unknown_outcome',
+  'The vault did not respond in time; the outcome is unknown.'
+);
+
+/* Like the Hyperswitch vault, a tokenize made while the vault's request runs
+   gets that same request. The first request hangs, as one on a connection
+   that stalls: with vaultLimitMs the vault ends it then, as the Hyperswitch
+   vault does at its own limit; without it, it never ends. Later requests
+   answer at once. */
+function start({ vaultLimitMs }: { vaultLimitMs?: number } = {}) {
   jest.useFakeTimers();
   const vault = { requests: 0 };
+  let inFlight: Promise<TokenizeResult> | undefined;
+  const request = () =>
+    vault.requests > 1
+      ? Promise.resolve(success)
+      : new Promise<TokenizeResult>((resolve) => {
+          if (vaultLimitMs !== undefined) {
+            setTimeout(() => resolve(vaultTimedOut), vaultLimitMs);
+          }
+        });
   const base = createMockAdapter({ vaultType: 'vgs' });
   const adapter: ProviderAdapter = {
     ...base,
     tokenize: () => {
-      vault.requests += 1;
-      return vault.requests === 1
-        ? new Promise<TokenizeResult>(() => {})
-        : Promise.resolve(success);
+      if (!inFlight) {
+        vault.requests += 1;
+        inFlight = request().finally(() => {
+          inFlight = undefined;
+        });
+      }
+      return inFlight;
     },
   };
   cleanups.push(registerAdapter(adapter));
@@ -146,13 +170,43 @@ describe('a tokenize the vault never answers', () => {
     expect(form.vault.requests).toBe(1);
   });
 
-  it('no longer holds the form: the next tokenize and update run', async () => {
+  it('answers a later call in time too, while the vault still gives it its stuck request', async () => {
     const form = start();
     await form.ready();
     await form.send({ commandId: 't1', name: 'tokenize' });
     await form.wait(TOKENIZE_TIMEOUT_MS);
     expect(form.replyTo('t1')?.result).toMatchObject({
       error: { code: 'unknown_outcome' },
+    });
+
+    await form.send({ commandId: 't2', name: 'tokenize' });
+    await form.wait(TOKENIZE_TIMEOUT_MS - 1);
+    expect(form.replyTo('t2')).toBeUndefined();
+    await form.wait(1);
+    expect(form.replyTo('t2')?.result).toMatchObject({
+      error: { code: 'unknown_outcome' },
+    });
+    expect(form.vault.requests).toBe(1);
+
+    await form.send({
+      commandId: 'u1',
+      name: 'update',
+      elementType: 'cardNumber',
+      options: readFieldUpdate({ options: { placeholder: 'Card' } }),
+    });
+    expect(form.replyTo('u1')).toMatchObject({ ok: true });
+  });
+
+  it('once the vault ends its request at its own limit, the next tokenize and update run', async () => {
+    const form = start({ vaultLimitMs: VAULT_LIMIT_MS });
+    await form.ready();
+    await form.send({ commandId: 't1', name: 'tokenize' });
+    await form.wait(VAULT_LIMIT_MS);
+    expect(form.replyTo('t1')?.result).toMatchObject({
+      error: {
+        code: 'unknown_outcome',
+        message: expect.stringMatching(/did not respond in time/),
+      },
     });
 
     await form.send({ commandId: 't2', name: 'tokenize' });
@@ -169,10 +223,10 @@ describe('a tokenize the vault never answers', () => {
   });
 
   it('does not answer a tokenize the vault answered a second time when the limit passes', async () => {
-    const form = start();
+    const form = start({ vaultLimitMs: VAULT_LIMIT_MS });
     await form.ready();
     await form.send({ commandId: 't1', name: 'tokenize' });
-    await form.wait(TOKENIZE_TIMEOUT_MS);
+    await form.wait(VAULT_LIMIT_MS);
     await form.send({ commandId: 't2', name: 'tokenize' });
     expect(form.replyTo('t2')?.result).toMatchObject({ status: 'success' });
 
