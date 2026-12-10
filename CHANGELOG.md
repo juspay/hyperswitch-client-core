@@ -1,3 +1,36 @@
+# [1.13.0](https://github.com/juspay/hyperswitch-client-core/compare/v1.12.2...v1.13.0) (2026-12-10)
+
+
+### Bug Fixes
+
+* avoid sending empty billing address line1 for Apple Pay when street is absent ([#547](https://github.com/juspay/hyperswitch-client-core/issues/547)) ([63253e3](https://github.com/juspay/hyperswitch-client-core/commit/63253e311151973f44ac3be6a55f5b26f5edf6b2))
+* **deps:** update vulnerable build and dev-server dependencies ([#615](https://github.com/juspay/hyperswitch-client-core/issues/615)) ([887f837](https://github.com/juspay/hyperswitch-client-core/commit/887f8375abdf9009b524384a8c898f5bb02f859b))
+* keyboard avoidance for translucent keyboards and remove stickyPa… ([#589](https://github.com/juspay/hyperswitch-client-core/issues/589)) ([8fade3e](https://github.com/juspay/hyperswitch-client-core/commit/8fade3e318b9ae2d2d6e78a0b47f0acd97c5a67b))
+* reacthost-optimizations ([#574](https://github.com/juspay/hyperswitch-client-core/issues/574)) ([8961698](https://github.com/juspay/hyperswitch-client-core/commit/89616986810fc1fb3f223f351cd9ab7983473a0e))
+* replaced viewport with rn-safe-area-context ([#560](https://github.com/juspay/hyperswitch-client-core/issues/560)) ([c172c3d](https://github.com/juspay/hyperswitch-client-core/commit/c172c3dd8f1ba20229e903142b043839f8847bcc))
+* rescript compilation fix ([#571](https://github.com/juspay/hyperswitch-client-core/issues/571)) ([6150ed7](https://github.com/juspay/hyperswitch-client-core/commit/6150ed7e93be81c0aed1ccc4fc2f70ae258f8dca))
+* rn host, update intent & cvc fixes ([#565](https://github.com/juspay/hyperswitch-client-core/issues/565)) ([1357329](https://github.com/juspay/hyperswitch-client-core/commit/13573292b8c3e3c80f330fe71ca887bb3bb0b7ee))
+* sdk-config call with auth (client_secret in query, sdkAuthorization in header ([#539](https://github.com/juspay/hyperswitch-client-core/issues/539)) ([3388a70](https://github.com/juspay/hyperswitch-client-core/commit/3388a709beb248b955761a7e5ca1002fea071b6b))
+* separate-pmm-module ([#581](https://github.com/juspay/hyperswitch-client-core/issues/581)) ([62604d9](https://github.com/juspay/hyperswitch-client-core/commit/62604d968c7f8aee03277b52bd246e3649621358))
+* sheet dismiss animation ([#561](https://github.com/juspay/hyperswitch-client-core/issues/561)) ([bdb6d9b](https://github.com/juspay/hyperswitch-client-core/commit/bdb6d9bcc77f3a79dd0350c21ecc6e798fc60558))
+* tab bar gesture lag and navigation ([#590](https://github.com/juspay/hyperswitch-client-core/issues/590)) ([f56de3b](https://github.com/juspay/hyperswitch-client-core/commit/f56de3b6b0b8d33515e561a986ad3ae12625f8b2))
+* text color override issue ([#528](https://github.com/juspay/hyperswitch-client-core/issues/528)) ([be8433c](https://github.com/juspay/hyperswitch-client-core/commit/be8433cc3e9487dff4fef1ad099941753a898701))
+* updated endpoints and added path append ([#605](https://github.com/juspay/hyperswitch-client-core/issues/605)) ([aa0db25](https://github.com/juspay/hyperswitch-client-core/commit/aa0db2534c1d3551e680aad4f4fd8887b99c2607))
+
+
+### Features
+
+* add hideCardNicknameField prop to hide the card nickname input ([#556](https://github.com/juspay/hyperswitch-client-core/issues/556)) ([20e58cf](https://github.com/juspay/hyperswitch-client-core/commit/20e58cfc9e0b1e67c8814b1ec10de89bd5b58760))
+* add OPPP as dimension for dynamicFields resolution ([#540](https://github.com/juspay/hyperswitch-client-core/issues/540)) ([f4cdf45](https://github.com/juspay/hyperswitch-client-core/commit/f4cdf45e755a1eb9fe6bf93003561b409b8ed0ad))
+* add separatorText layout prop to customize the wallet separator ([#557](https://github.com/juspay/hyperswitch-client-core/issues/557)) ([70b57b8](https://github.com/juspay/hyperswitch-client-core/commit/70b57b880861c065244995124dff552e6e53ffaf))
+* added hyperswitch and vgs vaulting support ([#566](https://github.com/juspay/hyperswitch-client-core/issues/566)) ([d606952](https://github.com/juspay/hyperswitch-client-core/commit/d606952d7b615fdf929efc39f66e8b9a4fe1df51))
+* added payment-methods-management ([#578](https://github.com/juspay/hyperswitch-client-core/issues/578)) ([fa6d533](https://github.com/juspay/hyperswitch-client-core/commit/fa6d533ce9fb3a6013b07c5b5471b6f629674ab3))
+* added payment-methods-sdk ([#577](https://github.com/juspay/hyperswitch-client-core/issues/577)) ([9cd51c9](https://github.com/juspay/hyperswitch-client-core/commit/9cd51c99ff992fd34e68ff6a55943223d1bf3165))
+* added tappable links ([#607](https://github.com/juspay/hyperswitch-client-core/issues/607)) ([245fe3e](https://github.com/juspay/hyperswitch-client-core/commit/245fe3efedc6885caa8023de96476ad147a2cbe4))
+* **api:** added client api and removed pml and customers pml api's ([#543](https://github.com/juspay/hyperswitch-client-core/issues/543)) ([1eea95c](https://github.com/juspay/hyperswitch-client-core/commit/1eea95cec40b8c2636773989bbcb635ff5b5e4a0))
+* superposition sdk/config consumption ([#524](https://github.com/juspay/hyperswitch-client-core/issues/524)) ([c4667ff](https://github.com/juspay/hyperswitch-client-core/commit/c4667ff333bec000b3ca1c09c6697de592b121c2))
+* wallet widget surface, update-intent guards and wrapper embedding ([#612](https://github.com/juspay/hyperswitch-client-core/issues/612)) ([3a04147](https://github.com/juspay/hyperswitch-client-core/commit/3a0414751b85de7a469583768be9eec670e67027))
+
 # [1.12.0](https://github.com/juspay/hyperswitch-client-core/compare/v1.11.3...v1.12.0) (2026-05-25)
 
 
