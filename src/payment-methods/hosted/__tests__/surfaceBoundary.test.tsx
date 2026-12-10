@@ -12,7 +12,7 @@ import { createMockAdapter } from '../../__fixtures__/mockAdapter';
 import type { ProviderAdapter } from '../../core/ProviderAdapter';
 import { registerAdapter } from '../../providers/registry';
 import type { HostBridge } from '../bridge';
-import { FieldRoot, FormRoot } from '../SurfaceBoundary';
+import { FieldRoot, FormRoot, SurfaceBoundary } from '../SurfaceBoundary';
 import {
   FieldEvent,
   FormEvent,
@@ -122,6 +122,24 @@ describe('a Payment Methods root that fails to render', () => {
       })
     );
     expect(JSON.stringify(events)).not.toContain(SECRET);
+  });
+
+  it('does not let a report that fails become an uncaught error', () => {
+    const Broken = () => {
+      throw new Error(`cannot draw ${SECRET}`);
+    };
+    const onError = jest.fn(() => {
+      throw new Error('the native owner is gone');
+    });
+
+    const root = render(
+      <SurfaceBoundary onError={onError}>
+        <Broken />
+      </SurfaceBoundary>
+    );
+
+    expect(onError).toHaveBeenCalledTimes(1);
+    expect(root.toJSON()).toBeNull();
   });
 
   it('changes nothing for a root that renders', async () => {
