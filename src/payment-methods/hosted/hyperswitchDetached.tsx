@@ -10,6 +10,7 @@ import { hyperswitchVaultAdapter } from '../providers/hyperswitch/adapter';
 import { toVaultAppearance } from '../providers/hyperswitch/appearance';
 import type { HyperswitchVaultData } from '../providers/hyperswitch/types';
 import { registerAdapter } from '../providers/registry';
+import { allowedCustomEndpoints } from '../session/endpointPolicy';
 
 declare const require: (moduleId: string) => unknown;
 
@@ -59,13 +60,18 @@ export const hyperswitchDetachedAdapter: ProviderAdapter = {
     const layers = context?.appearances ?? [];
     const scheme = DeviceAppearance.getColorScheme() === 'dark' ? 'dark' : 'light';
 
+    const environment = data.environment ?? context?.environment ?? 'PROD';
     return detachedSdk.createDetachedCardForm({
       vaultDetails: {
         vaultType: 'hyperswitch',
         vaultData: { sdkAuthorization: data.sdkAuthorization },
       },
-      environment: data.environment ?? context?.environment ?? 'PROD',
-      customEndpoints: context?.customEndpoints,
+      environment,
+      // The form sends the sdkAuthorization to these: never a rejected one.
+      customEndpoints: allowedCustomEndpoints(
+        context?.customEndpoints,
+        environment
+      ),
       locale: context?.locale,
       appearance:
         layers.length > 0 ? toVaultAppearance(layers, scheme) : undefined,

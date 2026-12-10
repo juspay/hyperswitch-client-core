@@ -95,6 +95,28 @@ describe('hyper.initPaymentMethodSession', () => {
     expect(cardForm.status).toBe('ready');
   });
 
+  it('looks the vault up at the hosted endpoint when the custom one is rejected', async () => {
+    installMock({ vaultType: 'vgs' });
+    jest.spyOn(console, 'warn').mockImplementationOnce(() => {});
+    fetchMock.mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => vgsSession,
+    });
+
+    const hyper = await Hyperswitch.init({
+      publishableKey: 'pk_test',
+      environment: 'PROD',
+      customEndpoints: { commonEndpoint: 'http://pay.merchant.example' },
+    });
+    await hyper.initPaymentMethodSession({ sdkAuthorization: VALID_AUTH });
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls[0]![0]).toBe(
+      'https://live.hyperswitch.io/api/v1/payment-method-sessions/0a_pms_0192'
+    );
+  });
+
   it('skips the lookup when vaultDetails is supplied', async () => {
     installMock({ vaultType: 'vgs' });
     const hyper = await Hyperswitch.init({ publishableKey: 'pk_test' });
