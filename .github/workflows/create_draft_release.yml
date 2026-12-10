@@ -1,6 +1,8 @@
 name: Release
 
 on:
+  pull_request:
+    types: [closed]
   workflow_dispatch:
     inputs:
       shared_code:
@@ -29,16 +31,21 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: release
-  cancel-in-progress: false
-
+# A release takes two runs, because main only accepts pull requests:
+#   1. prepare (manual run): works out the version, commits the bump to release/v<version> and opens a pull request.
+#   2. publish (that pull request merged): tags the merge commit, builds the bundles, opens a pull request with
+#      each in the Android and iOS repos and creates the draft GitHub release.
+# Both jobs stop unless the person who started the run / merged the pull request is a repository admin.
 jobs:
-  release:
+  prepare:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 20
+    concurrency:
+      group: release-prepare
+      cancel-in-progress: false
     permissions:
-      contents: write
+      contents: read
 
     steps:
       - name: Check Admin Permission
@@ -70,7 +77,7 @@ jobs:
           RELEASE_TOKEN: ${{ secrets.AUTORELEASE_PAT }}
         run: |
           if [ -z "$RELEASE_TOKEN" ]; then
-            echo "::error::AUTORELEASE_PAT is not set. The release needs it to push to this repo and to the Android and iOS repos."
+            echo "::error::AUTORELEASE_PAT is not set. The release needs it to push the release branch and open the pull request."
             exit 1
           fi
 
@@ -78,10 +85,8 @@ jobs:
         uses: actions/checkout@v4.4.0
         with:
           fetch-depth: 0
-          token: ${{ secrets.AUTORELEASE_PAT }}
-          submodules: recursive
-          # The token is not left in .git/config, where yarn install scripts could read it. The steps that push
-          # pass it in an https URL instead (or to semantic-release as GIT_CREDENTIALS).
+          # The token is not left in .git/config, where yarn install scripts could read it. The steps that need
+          # it get it in their own env.
           persist-credentials: false
 
       - name: Setup Node.js & Yarn
@@ -90,6 +95,7 @@ jobs:
           node-version: 22.23.4
 
       - name: Install Dependencies
+        if: github.event.inputs.versioning_type == 'auto'
         run: |
           corepack enable
           yarn install --immutable
@@ -118,51 +124,237 @@ jobs:
             exit 1
           fi
 
-      - name: Capture Initial Version
-        run: echo "INITIAL_VERSION=$(jq -r .version package.json)" >> "$GITHUB_ENV"
+      - name: Validate shared-code branch
+        env:
+          SHARED_CODE_BRANCH: ${{ github.event.inputs.shared_code }}
+        run: |
+          if ! [[ "$SHARED_CODE_BRANCH" =~ ^[A-Za-z0-9][A-Za-z0-9._/-]*$ ]]; then
+            echo "::error::shared_code is not a plain branch name"
+            exit 1
+          fi
 
-      - name: Run Semantic Release (Auto Versioning)
+      # Dry run: semantic-release only reads the commits since the last tag. It tags and pushes nothing.
+      - name: Work out next version (Auto Versioning)
+        id: auto
         if: github.event.inputs.versioning_type == 'auto'
         env:
           GIT_CREDENTIALS: x-access-token:${{ secrets.AUTORELEASE_PAT }}
-        run: yarn semantic-release
+          NOTES_FILE: ${{ runner.temp }}/release_notes.md
+        run: node .github/scripts/next-release.mjs
 
-      - name: Apply Custom Version
-        if: github.event.inputs.versioning_type == 'custom'
+      - name: Set version
+        id: version
         env:
+          AUTO_VERSION: ${{ steps.auto.outputs.version }}
           CUSTOM_VERSION: ${{ github.event.inputs.custom_version }}
-          PUSH_TOKEN: ${{ secrets.AUTORELEASE_PAT }}
+          VERSIONING_TYPE: ${{ github.event.inputs.versioning_type }}
         run: |
-          echo "Applying custom version: $CUSTOM_VERSION"
-
-          # Update package.json version
-          jq --arg version "$CUSTOM_VERSION" '.version = $version' package.json > package.json.tmp
-          mv package.json.tmp package.json
-
-          # Commit version changes
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add package.json
-          git commit -m "chore(release): v$CUSTOM_VERSION [skip ci]" || echo "No changes to commit"
-
-          # Create and push tag
-          git tag "v$CUSTOM_VERSION" -m "Release v$CUSTOM_VERSION"
-          git push "https://x-access-token:${PUSH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" main --follow-tags
-
-      - name: Check if Version Changed
-        run: |
-          CURRENT_VERSION=$(jq -r .version package.json)
-          echo "VERSION=$CURRENT_VERSION" >> "$GITHUB_ENV"
-          if [ "${INITIAL_VERSION}" = "$CURRENT_VERSION" ]; then
-            echo "RELEASE_PERFORMED=false" >> "$GITHUB_ENV"
-            echo "No new version was released"
+          if [ "$VERSIONING_TYPE" = "custom" ]; then
+            VERSION="$CUSTOM_VERSION"
           else
-            echo "RELEASE_PERFORMED=true" >> "$GITHUB_ENV"
-            echo "New version $CURRENT_VERSION was released"
+            VERSION="$AUTO_VERSION"
           fi
 
+          if [ -z "$VERSION" ]; then
+            echo "::notice::No commit since the last release calls for a new version. Nothing to release."
+            exit 0
+          fi
+          if git rev-parse -q --verify "refs/tags/v$VERSION" > /dev/null; then
+            echo "::error::Tag v$VERSION already exists"
+            exit 1
+          fi
+          if git ls-remote --exit-code --heads origin "release/v$VERSION" > /dev/null; then
+            echo "::error::Branch release/v$VERSION already exists. Merge or close its pull request and delete the branch first."
+            exit 1
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Commit version bump to a release branch
+        if: steps.version.outputs.version != ''
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          VERSIONING_TYPE: ${{ github.event.inputs.versioning_type }}
+          NOTES_FILE: ${{ runner.temp }}/release_notes.md
+          PUSH_TOKEN: ${{ secrets.AUTORELEASE_PAT }}
+        run: |
+          git checkout -b "release/v$VERSION"
+
+          jq --arg version "$VERSION" '.version = $version' package.json > package.json.tmp
+          mv package.json.tmp package.json
+          git add package.json
+
+          if [ "$VERSIONING_TYPE" = "auto" ]; then
+            { cat "$NOTES_FILE"; echo; cat CHANGELOG.md; } > CHANGELOG.md.tmp
+            mv CHANGELOG.md.tmp CHANGELOG.md
+            git add CHANGELOG.md
+          else
+            # A custom version has no semantic-release notes; the pull request lists the commits instead.
+            PREVIOUS_TAG=$(git describe --tags --abbrev=0 HEAD 2>/dev/null || echo "")
+            if [ -n "$PREVIOUS_TAG" ]; then
+              git log --pretty=format:"- %s (%h)" --no-merges "$PREVIOUS_TAG..HEAD" > "$NOTES_FILE"
+            else
+              echo "Initial release" > "$NOTES_FILE"
+            fi
+          fi
+
+          # No [skip ci]: the pull request's required checks have to run on this commit.
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git commit -m "chore(release): v$VERSION"
+          git push "https://x-access-token:${PUSH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "release/v$VERSION"
+
+      # Opened with the release token, not the workflow token: a pull request opened by the workflow token does
+      # not start other workflows, so its required checks would never run.
+      - name: Open release pull request
+        if: steps.version.outputs.version != ''
+        env:
+          GH_TOKEN: ${{ secrets.AUTORELEASE_PAT }}
+          VERSION: ${{ steps.version.outputs.version }}
+          SHARED_CODE_BRANCH: ${{ github.event.inputs.shared_code }}
+          CUSTOM_NOTES: ${{ github.event.inputs.versioning_type == 'custom' && github.event.inputs.generate_release_notes == 'true' }}
+          NOTES_FILE: ${{ runner.temp }}/release_notes.md
+          BODY_FILE: ${{ runner.temp }}/pr_body.md
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          {
+            echo "Release v$VERSION, opened by the [Release workflow]($RUN_URL)."
+            echo
+            echo "When a repository admin merges this pull request, the Release workflow tags the merge commit \`v$VERSION\`, builds the Android and iOS bundles, opens a pull request with each in its SDK repo and creates the draft GitHub release. Closing it without merging releases nothing."
+            echo
+            echo "<!-- release-meta: read by the Release workflow on merge"
+            echo "shared-code: $SHARED_CODE_BRANCH"
+            echo "custom-notes: $CUSTOM_NOTES"
+            echo "-->"
+            echo
+            echo "## Changes"
+            echo
+            head -c 50000 "$NOTES_FILE"
+          } > "$BODY_FILE"
+
+          gh pr create --repo "$GITHUB_REPOSITORY" --base "$GITHUB_REF_NAME" --head "release/v$VERSION" \
+            --title "chore(release): v$VERSION" --body-file "$BODY_FILE"
+
+  publish:
+    # Only a merged pull request from a release/v* branch of this repo (never a fork) gets here.
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.merged == true &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      startsWith(github.event.pull_request.head.ref, 'release/v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    concurrency:
+      group: release-publish
+      cancel-in-progress: false
+    permissions:
+      contents: write
+
+    steps:
+      # The actor of a merge is the person who merged the pull request.
+      - name: Check Admin Permission
+        uses: actions/github-script@v7.1.0
+        with:
+          script: |
+            const actor = context.actor;
+            const owner = context.repo.owner;
+            const repo = context.repo.repo;
+
+            try {
+              const { data: permission } = await github.rest.repos.getCollaboratorPermissionLevel({
+                owner,
+                repo,
+                username: actor
+              });
+              
+              if (permission.permission !== 'admin') {
+                core.setFailed(`User ${actor} does not have admin permission. Only a release pull request merged by a repository admin is published.`);
+              } else {
+                console.log(`User ${actor} has admin permission. Proceeding with workflow.`);
+              }
+            } catch (error) {
+              core.setFailed(`Failed to check permissions: ${error.message}`);
+            }
+
+      - name: Check release token is configured
+        env:
+          RELEASE_TOKEN: ${{ secrets.AUTORELEASE_PAT }}
+        run: |
+          if [ -z "$RELEASE_TOKEN" ]; then
+            echo "::error::AUTORELEASE_PAT is not set. The release needs it to push the tag and to open the bundle pull requests in the Android and iOS repos."
+            exit 1
+          fi
+
+      - name: Checkout merge commit
+        uses: actions/checkout@v4.4.0
+        with:
+          ref: ${{ github.event.pull_request.merge_commit_sha }}
+          fetch-depth: 0
+          token: ${{ secrets.AUTORELEASE_PAT }}
+          submodules: recursive
+          # The token is not left in .git/config, where yarn install scripts could read it. The steps that push
+          # pass it in an https URL instead.
+          persist-credentials: false
+
+      - name: Setup Node.js & Yarn
+        uses: actions/setup-node@v4.4.0
+        with:
+          node-version: 22.23.4
+
+      - name: Install Dependencies
+        run: |
+          corepack enable
+          yarn install --immutable
+
+      # The version comes from package.json on main; the branch name and the pull request text only have to agree.
+      - name: Read release details
+        env:
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: |
+          VERSION=$(jq -r .version package.json)
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?(\+[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$ ]]; then
+            echo "::error::package.json version is not a semantic version"
+            exit 1
+          fi
+          if [ "$HEAD_REF" != "release/v$VERSION" ]; then
+            echo "::error::Branch $HEAD_REF does not match package.json version $VERSION"
+            exit 1
+          fi
+          if git rev-parse -q --verify "refs/tags/v$VERSION" > /dev/null; then
+            echo "::error::Tag v$VERSION already exists"
+            exit 1
+          fi
+
+          BODY=$(printf '%s' "$PR_BODY" | tr -d '\r')
+          SHARED_CODE_BRANCH=$(printf '%s\n' "$BODY" | sed -n 's/^shared-code: //p' | head -n 1)
+          SHARED_CODE_BRANCH="${SHARED_CODE_BRANCH:-main}"
+          if ! [[ "$SHARED_CODE_BRANCH" =~ ^[A-Za-z0-9][A-Za-z0-9._/-]*$ ]]; then
+            echo "::error::The shared-code line of the pull request is not a plain branch name"
+            exit 1
+          fi
+          CUSTOM_NOTES=false
+          if printf '%s\n' "$BODY" | grep -qx 'custom-notes: true'; then
+            CUSTOM_NOTES=true
+          fi
+
+          echo "Releasing v$VERSION with shared-code branch $SHARED_CODE_BRANCH"
+          {
+            echo "VERSION=$VERSION"
+            echo "SHARED_CODE_BRANCH=$SHARED_CODE_BRANCH"
+            echo "CUSTOM_NOTES=$CUSTOM_NOTES"
+          } >> "$GITHUB_ENV"
+
+      - name: Tag the merge commit
+        env:
+          PUSH_TOKEN: ${{ secrets.AUTORELEASE_PAT }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git tag "v$VERSION" -m "Release v$VERSION"
+          git push "https://x-access-token:${PUSH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "refs/tags/v$VERSION"
+
       - name: Generate Release Notes
-        if: env.RELEASE_PERFORMED == 'true' && github.event.inputs.versioning_type == 'custom' && github.event.inputs.generate_release_notes == 'true'
+        if: env.CUSTOM_NOTES == 'true'
         id: generate_notes
         run: |
           # Get the latest tag before the current one
@@ -177,7 +369,7 @@ jobs:
             echo "" >> release_notes.md
             
             # Generate commit list since last tag
-            git log --pretty=format:"- %s (%h)" --no-merges --invert-grep --grep="\[skip ci\]" "$PREVIOUS_TAG..HEAD" >> release_notes.md
+            git log --pretty=format:"- %s (%h)" --no-merges --invert-grep --grep="\[skip ci\]" --grep="^chore(release)" "$PREVIOUS_TAG..HEAD" >> release_notes.md
             echo "" >> release_notes.md
             echo "" >> release_notes.md
             
@@ -196,18 +388,7 @@ jobs:
             echo "Initial release" >> release_notes.md
           fi
 
-          # Save release notes to environment
-          DELIMITER="EOF_$(openssl rand -hex 16)"
-          {
-            echo "RELEASE_NOTES<<$DELIMITER"
-            cat release_notes.md
-            echo "$DELIMITER"
-          } >> "$GITHUB_ENV"
-
       - name: Update Submodules to Latest
-        if: env.RELEASE_PERFORMED == 'true'
-        env:
-          SHARED_CODE_BRANCH: ${{ github.event.inputs.shared_code }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
@@ -221,7 +402,6 @@ jobs:
       # The android and ios submodules have ssh remotes, and the token is not stored. Both repos are public, so
       # this step pulls over https without a token; only the push step below carries it, after the build.
       - name: Sync Android and iOS repos to main
-        if: env.RELEASE_PERFORMED == 'true'
         run: |
           for repo in android:hyperswitch-sdk-android ios:hyperswitch-sdk-ios; do
             dir="${repo%%:*}"
@@ -231,7 +411,6 @@ jobs:
 
       - name: Build and Update Bundles
         id: bundles
-        if: env.RELEASE_PERFORMED == 'true'
         env:
           SENTRY_DSN: ${{ secrets.HYPERSWITCH_SENTRY_DSN }}
           SENTRY_ENV: 'production'
@@ -260,7 +439,7 @@ jobs:
           git add ./app/src/main/assets/hyperswitch.bundle
 
           if ! git diff --staged --quiet; then
-            git commit -m "chore(release): v${VERSION} Android Bundle update [skip ci]" -m "Built from ${CORE_COMMIT}"
+            git commit -m "chore(release): v${VERSION} Android Bundle update" -m "Built from ${CORE_COMMIT}"
             echo "android=true" >> "$GITHUB_OUTPUT"
           fi
           cd ..
@@ -274,29 +453,37 @@ jobs:
           git add ./hyperswitchSDK/Core/Resources/hyperswitch.bundle
 
           if ! git diff --staged --quiet; then
-            git commit -m "chore(release): v${VERSION} iOS Bundle update [skip ci]" -m "Built from ${CORE_COMMIT}"
+            git commit -m "chore(release): v${VERSION} iOS Bundle update" -m "Built from ${CORE_COMMIT}"
             echo "ios=true" >> "$GITHUB_OUTPUT"
           fi
 
-      # Pushes main of each repo that got a new bundle commit; a repo with no bundle change is not pushed.
-      - name: Push bundle updates
-        if: env.RELEASE_PERFORMED == 'true'
+      # Each repo that got a new bundle commit gets it on a release/bundle-v<version> branch and a pull request
+      # to main; a repo with no bundle change gets nothing. Opened with the release token so that the pull
+      # request's required checks run.
+      - name: Open bundle pull requests
         env:
           PUSH_TOKEN: ${{ secrets.AUTORELEASE_PAT }}
+          GH_TOKEN: ${{ secrets.AUTORELEASE_PAT }}
           ANDROID_COMMITTED: ${{ steps.bundles.outputs.android }}
           IOS_COMMITTED: ${{ steps.bundles.outputs.ios }}
         run: |
           failed=false
-          for repo in "android:hyperswitch-sdk-android:$ANDROID_COMMITTED" "ios:hyperswitch-sdk-ios:$IOS_COMMITTED"; do
-            IFS=':' read -r dir name committed <<< "$repo"
+          for repo in "android:hyperswitch-sdk-android:Android:$ANDROID_COMMITTED" "ios:hyperswitch-sdk-ios:iOS:$IOS_COMMITTED"; do
+            IFS=':' read -r dir name platform committed <<< "$repo"
             if [ "$committed" != "true" ]; then
-              echo "$name: no bundle change, skipping push"
+              echo "$name: no bundle change, no pull request"
               continue
             fi
-            if git -C "$dir" push "https://x-access-token:${PUSH_TOKEN}@github.com/juspay/${name}.git" main; then
-              echo "$name: bundle pushed"
+            url="https://x-access-token:${PUSH_TOKEN}@github.com/juspay/${name}.git"
+            branch="release/bundle-v${VERSION}"
+            if git -C "$dir" push "$url" "HEAD:refs/heads/$branch" &&
+              pr_url=$(gh pr create --repo "juspay/$name" --base main --head "$branch" \
+                --title "chore(release): v${VERSION} $platform Bundle update" \
+                --body "Bundle built by the release of ${GITHUB_REPOSITORY} v${VERSION}. Merge it to put the bundle on main."); then
+              echo "::notice::$name: bundle is waiting in $pr_url"
+              echo "- $platform bundle: $pr_url" >> "$GITHUB_STEP_SUMMARY"
             else
-              echo "::error::$name: push to main was rejected"
+              echo "::error::$name: could not push $branch or open its pull request"
               failed=true
             fi
           done
@@ -306,14 +493,16 @@ jobs:
           fi
 
       - name: Create draft GitHub Release
-        if: env.RELEASE_PERFORMED == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          ANDROID_ASSET="$RUNNER_TEMP/hyperswitch-android-v${VERSION}.bundle"
-          IOS_ASSET="$RUNNER_TEMP/hyperswitch-ios-v${VERSION}.bundle"
-          cp android/app/src/main/assets/hyperswitch.bundle "$ANDROID_ASSET"
-          cp ios/hyperswitchSDK/Core/Resources/hyperswitch.bundle "$IOS_ASSET"
+          # A release cannot hold folders, so the bundles ship as one zip that unpacks to
+          # releases-v<version>/android/hyperswitch.bundle and releases-v<version>/ios/hyperswitch.bundle.
+          RELEASE_DIR="releases-v${VERSION}"
+          mkdir -p "$RUNNER_TEMP/$RELEASE_DIR/android" "$RUNNER_TEMP/$RELEASE_DIR/ios"
+          cp android/app/src/main/assets/hyperswitch.bundle "$RUNNER_TEMP/$RELEASE_DIR/android/hyperswitch.bundle"
+          cp ios/hyperswitchSDK/Core/Resources/hyperswitch.bundle "$RUNNER_TEMP/$RELEASE_DIR/ios/hyperswitch.bundle"
+          (cd "$RUNNER_TEMP" && zip -r "$RELEASE_DIR.zip" "$RELEASE_DIR")
 
           ARGS=(--repo "$GITHUB_REPOSITORY" --title "v${VERSION}" --verify-tag --draft)
           if [ -f release_notes.md ]; then
@@ -325,4 +514,4 @@ jobs:
             ARGS+=(--prerelease)
           fi
 
-          gh release create "v${VERSION}" "$ANDROID_ASSET" "$IOS_ASSET" "${ARGS[@]}"
+          gh release create "v${VERSION}" "$RUNNER_TEMP/$RELEASE_DIR.zip" "${ARGS[@]}"

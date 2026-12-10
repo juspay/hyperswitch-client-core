@@ -89,10 +89,7 @@
     "@react-native/typescript-config": "0.86.0",
     "@rescript/core": "^1.6.1",
     "@rescript/react": "^0.13.1",
-    "@semantic-release/changelog": "^6.0.3",
     "@semantic-release/commit-analyzer": "^13.0.1",
-    "@semantic-release/git": "^10.0.1",
-    "@semantic-release/npm": "^13.2.0",
     "@semantic-release/release-notes-generator": "^14.0.3",
     "@svgr/webpack": "^6.5.1",
     "@swc/core": "^1.7.23",
@@ -248,10 +245,7 @@
           ]
         }
       ],
-      "@semantic-release/release-notes-generator",
-      "@semantic-release/npm",
-      "@semantic-release/changelog",
-      "@semantic-release/git"
+      "@semantic-release/release-notes-generator"
     ]
   },
   "resolutions": {
