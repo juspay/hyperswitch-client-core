@@ -207,7 +207,6 @@ let useBrowserHook = () => {
   let intervalId = React.useRef(Nullable.null)
   let redirectionSuccessHandler = BrowserRedirectionHooks.useBrowserRedirectionSuccessHook()
   let redirectionCancelHandler = BrowserRedirectionHooks.useBrowserRedirectionCancelHook()
-  let redirectionFailureHandler = BrowserRedirectionHooks.useBrowserRedirectionFailedHook()
   async (
     ~clientSecret,
     ~publishableKey,
@@ -226,15 +225,16 @@ let useBrowserHook = () => {
       intervalId,
       ~useEphemeralWebSession,
       ~appearance=nativeProp.configuration.appearance,
+      ~environment=nativeProp.hyperswitchConfig.environment,
     )
 
     switch res.status {
-    | Success => {
+    // The redirect URL only says how the payment ended; the payment's own status decides.
+    | Returned => {
         let s = await retrievePayment(Payment, clientSecret, publishableKey)
         redirectionSuccessHandler(~s, ~errorCallback, ~responseCallback)
       }
     | Cancel => redirectionCancelHandler(~errorCallback, ~paymentMethod, ~responseCallback)
-    | Failed => redirectionFailureHandler(~errorCallback)
     | _ =>
       errorCallback(
         ~errorMessage={
@@ -257,7 +257,6 @@ let useRedirectHook = () => {
   let browserRedirectionHandler = useBrowserHook()
   let retrievePayment = useRetrieveHook()
   let redirectionSuccessHandler = BrowserRedirectionHooks.useBrowserRedirectionSuccessHook()
-  let redirectionFailureHandler = BrowserRedirectionHooks.useBrowserRedirectionFailedHook()
   let logger = LoggerHook.useLoggerHook()
   let baseUrl = GlobalHooks.useGetBaseUrl()()
   let handleNativeThreeDS = NetceteraThreeDsHooks.useExternalThreeDs()
@@ -280,7 +279,7 @@ let useRedirectHook = () => {
     let headers = Utils.getHeader(
       ~apiKey=publishableKey,
       ~appId=nativeProp.sdkParams.appId,
-      ~sdkAuthorization=nativeProp.paymentSessionConfig.sdkAuthorization->Option.getOr(""),
+      ~sdkAuthorization=nativeProp->PaymentUtils.confirmSdkAuthorization(~supplied=None),
       (),
     )
 
@@ -393,7 +392,12 @@ let useRedirectHook = () => {
         (nextAction->Option.getOr(defaultNextAction)).ddc_data->Option.getOr(
           DdcTypes.defaultDdcData,
         )
-      HyperModule.openIframeBridge(iframeUrl, timeoutMs, rawMessage => {
+      // Never load an unvalidated URL into the bridge; an unsafe URL fails like a DDC timeout.
+      let openIframeBridge =
+        iframeUrl->Utils.isSafeApiSuppliedUrl(~env=nativeProp.hyperswitchConfig.environment)
+          ? HyperModule.openIframeBridge
+          : (_, _, callback) => callback("")
+      openIframeBridge(iframeUrl, timeoutMs, rawMessage => {
         if rawMessage === "" {
           errorCallback(
             ~errorMessage={
@@ -423,24 +427,16 @@ let useRedirectHook = () => {
             ->Option.getOr("")
           switch nextActionType {
           | "redirect_to_url" if redirectUrl !== "" =>
-            if (
-              redirectUrl->String.includes("status=succeeded") ||
-              redirectUrl->String.includes("status=processing") ||
-              redirectUrl->String.includes("status=requires_capture") ||
-              redirectUrl->String.includes("status=partially_captured")
-            ) {
+            switch redirectUrl->BrowserHook.getReturnedStatus {
+            // Already back with a status: the payment's own status decides.
+            | Some(_) =>
               let _ = (
                 async () => {
                   let s = await retrievePayment(Payment, clientSecret, publishableKey)
                   redirectionSuccessHandler(~s, ~errorCallback, ~responseCallback)
                 }
               )()
-            } else if (
-              redirectUrl->String.includes("status=failed") ||
-                redirectUrl->String.includes("status=requires_payment_method")
-            ) {
-              redirectionFailureHandler(~errorCallback)
-            } else {
+            | None =>
               browserRedirectionHandler(
                 ~clientSecret,
                 ~publishableKey,
@@ -476,7 +472,9 @@ let useRedirectHook = () => {
       }
     }
 
-    if PaymentUtils.isIntentCurrent(nativeProp) {
+    if nativeProp->PaymentUtils.hasConflictingConfirmAuthorization(~supplied=None) {
+      errorCallback(~errorMessage=PaymentUtils.conflictingPublishableKeyError, ~closeSDK=true, ())
+    } else if PaymentUtils.isIntentCurrent(nativeProp) {
       redirectionHandler(~body, ~errorCallback, ~handleApiRes, ~headers, ~uri)->ignore
     } else {
       errorCallback(~errorMessage=PaymentConfirmTypes.updateInProgressError, ~closeSDK=false, ())

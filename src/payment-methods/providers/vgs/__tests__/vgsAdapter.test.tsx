@@ -70,6 +70,8 @@ import {
   CardholderNameField,
 } from '../../../fields';
 import { vgsAdapter } from '../adapter';
+import { FormEvent } from '../../../hosted/protocol';
+import { toWire } from '../../../hosted/wire';
 import type {
   CardFormHandle,
   FieldChange,
@@ -224,6 +226,89 @@ describe('vgsAdapter', () => {
       expect(submit).toHaveBeenCalledWith('/cards', 'PUT', {
         merchant: 'acme',
       });
+    });
+
+    it('keeps only token fields from the response', async () => {
+      const { collector } = fakeCollector(async () => ({
+        status: 200,
+        response: {
+          json: { card_number: 'tok_num', card_cvc: 'tok_cvc', note: 'x' },
+          headers: { Authorization: 'Bearer upstream' },
+          origin: '203.0.113.7',
+          expiration_date: 'tok_exp',
+          card_holder: 42,
+          account: { email: 'someone@example.com' },
+        },
+      }));
+      const result = await vgsAdapter.tokenize(collector);
+      expect(result.status === 'success' && result.data?.tokens).toEqual({
+        card_number: 'tok_num',
+        card_cvc: 'tok_cvc',
+        expiration_date: 'tok_exp',
+      });
+    });
+
+    it('reads the payment method token of a Hyperswitch session response', async () => {
+      const { collector } = fakeCollector(async () => ({
+        status: 200,
+        response: {
+          id: '12345_pms_01',
+          customer_id: 'cus_1',
+          associated_payment_methods: [
+            { payment_method_token: { type: 'single_use', data: 'token_abc' } },
+          ],
+          payment_method_data: { card: { last4_digits: '4242' } },
+        },
+      }));
+      const result = await vgsAdapter.tokenize(collector);
+      expect(result.status === 'success' && result.data?.tokens).toEqual({
+        payment_method_token: 'token_abc',
+      });
+    });
+
+    it('has no tokens when the response carries none', async () => {
+      const { collector } = fakeCollector(async () => ({
+        status: 200,
+        response: { headers: { Host: 'echo' }, origin: '203.0.113.7' },
+      }));
+      const result = await vgsAdapter.tokenize(collector);
+      expect(result.status).toBe('success');
+      expect(result.status === 'success' && result.data?.tokens).toBeUndefined();
+    });
+  });
+
+  describe('tokenize result sent to the native host', () => {
+    it('drops unrelated provider fields and keeps the tokens', async () => {
+      const { collector } = fakeCollector(async () => ({
+        status: 200,
+        response: {
+          card_number: 'tok_num',
+          card_cvc: 'tok_cvc',
+          payment_method_token: 'token_abc',
+          upstream_secret: 'sk_live_should_not_leave',
+          headers: { Authorization: 'Bearer upstream' },
+        },
+      }));
+      const result = await vgsAdapter.tokenize(collector);
+
+      const sent = toWire(FormEvent.CommandResult, {
+        commandId: 'cmd_1',
+        name: 'tokenize',
+        ok: true,
+        result,
+      }) as { result: { status: string; data: { tokens: unknown } } };
+
+      expect(sent.result.status).toBe('success');
+      expect(sent.result.data).toEqual({
+        tokens: {
+          card_number: 'tok_num',
+          card_cvc: 'tok_cvc',
+          payment_method_token: 'token_abc',
+        },
+      });
+      const text = JSON.stringify(sent);
+      expect(text).not.toContain('sk_live_should_not_leave');
+      expect(text).not.toContain('Bearer upstream');
     });
   });
 });

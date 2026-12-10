@@ -329,15 +329,49 @@ let isIntentCurrent = (nativeProp: SdkTypes.nativeProp) =>
     }
   }
 
-let withSdkAuthorization = (
+// sdkAuthorization claims are unsigned: never let them contradict the merchant-supplied key.
+let hasConflictingPublishableKey = (nativeProp: SdkTypes.nativeProp, sdkAuthorization) =>
+  SecurityUtils.hasConflictingPublishableKey(
+    ~merchantPublishableKey=nativeProp.hyperswitchConfig.publishableKey,
+    ~sdkAuthorizationPublishableKey=Utils.getSdkAuthorizationData(sdkAuthorization).publishableKey,
+  )
+
+// The sdkAuthorization a confirm request carries: the one supplied for that confirm, else the
+// session's own. Either can name another publishable key, so this is what gets checked.
+let confirmSdkAuthorization = (nativeProp: SdkTypes.nativeProp, ~supplied: option<string>) =>
+  switch supplied {
+  | Some(sdkAuthorization) => sdkAuthorization
+  | None => nativeProp.paymentSessionConfig.sdkAuthorization->Option.getOr("")
+  }
+
+// Checked right before a confirm request is sent: on a mismatch no request goes out.
+let hasConflictingConfirmAuthorization = (
   nativeProp: SdkTypes.nativeProp,
-  sdkAuthorization: string,
-): SdkTypes.nativeProp =>
-  if (
+  ~supplied: option<string>,
+) => nativeProp->hasConflictingPublishableKey(nativeProp->confirmSdkAuthorization(~supplied))
+
+// Returned to the merchant instead of confirming when hasConflictingPublishableKey holds.
+let conflictingPublishableKeyError: PaymentConfirmTypes.error = {
+  type_: "validation_error",
+  status: "failed",
+  code: "publishable_key_mismatch",
+  message: "The sdkAuthorization belongs to a different publishable key than the one the SDK was set up with.",
+}
+
+// The session a confirm that brings its own sdkAuthorization runs in. Error when that
+// authorization names another publishable key: the caller refuses, never confirming with the
+// previous session instead.
+let withSdkAuthorization = (nativeProp: SdkTypes.nativeProp, sdkAuthorization: string): result<
+  SdkTypes.nativeProp,
+  PaymentConfirmTypes.error,
+> =>
+  if hasConflictingPublishableKey(nativeProp, sdkAuthorization) {
+    Error(conflictingPublishableKeyError)
+  } else if (
     sdkAuthorization === "" ||
       nativeProp.paymentSessionConfig.sdkAuthorization->Option.getOr("") === sdkAuthorization
   ) {
-    nativeProp
+    Ok(nativeProp)
   } else {
     let data = Utils.getSdkAuthorizationData(sdkAuthorization)
     // Never the previous intent's secret or id next to the new authorization.
@@ -350,7 +384,7 @@ let withSdkAuthorization = (
     | "" => data.publishableKey->Option.getOr("")
     | publishableKey => publishableKey
     }
-    {
+    Ok({
       ...nativeProp,
       hyperswitchConfig: {
         ...nativeProp.hyperswitchConfig,
@@ -369,5 +403,5 @@ let withSdkAuthorization = (
           ? data.pmSessionId
           : nativeProp.paymentSessionConfig.pmSessionId,
       },
-    }
+    })
   }

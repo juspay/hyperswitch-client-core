@@ -154,6 +154,51 @@ const Field: ProviderAdapter['Field'] = ({
   );
 };
 
+/* The response is whatever the route's upstream returns, so it can hold far more
+   than tokens (headers, echoed request data, account details). Only these names
+   leave as tokens: the aliases of the fields this adapter collects, and the
+   Hyperswitch payment method token. */
+const TOKEN_FIELD_NAMES = new Set<string>([
+  ...Object.values(FIELD_CONFIG).map((config) => config.fieldName),
+  'payment_method_token',
+]);
+
+function pickTokenFields(
+  source: unknown,
+  tokens: Record<string, string>
+): void {
+  if (!isRecord(source)) return;
+  for (const [name, value] of Object.entries(source)) {
+    if (TOKEN_FIELD_NAMES.has(name) && typeof value === 'string' && value) {
+      tokens[name] = value;
+    }
+  }
+}
+
+function extractTokens(body: unknown): Record<string, string> | undefined {
+  if (!isRecord(body)) return undefined;
+  const tokens: Record<string, string> = {};
+  // VGS's echo upstream returns the aliased request under `json`.
+  pickTokenFields(body.json, tokens);
+  pickTokenFields(body, tokens);
+  // A Hyperswitch payment method session answers with the token nested.
+  const associated = Array.isArray(body.associated_payment_methods)
+    ? body.associated_payment_methods[0]
+    : undefined;
+  const sessionToken = isRecord(associated)
+    ? associated.payment_method_token
+    : undefined;
+  if (
+    !tokens.payment_method_token &&
+    isRecord(sessionToken) &&
+    typeof sessionToken.data === 'string' &&
+    sessionToken.data
+  ) {
+    tokens.payment_method_token = sessionToken.data;
+  }
+  return Object.keys(tokens).length > 0 ? tokens : undefined;
+}
+
 async function readResponseBody(response: any): Promise<unknown> {
   if (response && typeof response.json === 'function') {
     try {
@@ -192,7 +237,7 @@ const tokenize: ProviderAdapter['tokenize'] = async (
         vaultType: VAULT_TYPE,
         data: {
           raw: body,
-          tokens: isRecord(body) ? body : undefined,
+          tokens: extractTokens(body),
         },
       };
     }

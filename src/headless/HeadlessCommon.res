@@ -28,6 +28,37 @@ let rec getDefaultPaymentSession = (headlessModule, error, ~rootTag) => {
 
 @val external dummy: React.ref<RescriptCore.Nullable.t<RescriptCore.intervalId>> = "null"
 
+// Once a redirect is back, the payment's own status (retrieved) decides the outcome.
+let finishWithRetrievedStatus = async (~nativeProp, ~responseCallback, ~errorCallback) => {
+  let s = await retrieveAPICall(nativeProp)
+  let isNullResponse = s->Option.map(json => json == JSON.Encode.null)->Option.getOr(true)
+  if isNullResponse {
+    errorCallback(~errorMessage=PaymentConfirmTypes.defaultConfirmError)
+  } else {
+    let status =
+      s
+      ->Option.flatMap(JSON.Decode.object)
+      ->Option.flatMap(d => d->Dict.get("status"))
+      ->Option.flatMap(JSON.Decode.string)
+      ->Option.getOr("")
+    switch status {
+    | "succeeded"
+    | "processing"
+    | "requires_capture"
+    | "requires_confirmation"
+    | "cancelled"
+    | "requires_merchant_action" =>
+      responseCallback(
+        ~status=({status, message: "", code: "", type_: ""}: PaymentConfirmTypes.error),
+      )
+    | _ =>
+      errorCallback(
+        ~errorMessage=({status, message: "", type_: "", code: ""}: PaymentConfirmTypes.error),
+      )
+    }
+  }
+}
+
 let browserRedirectionHandler = async (
   ~nativeProp,
   ~openUrl,
@@ -41,40 +72,13 @@ let browserRedirectionHandler = async (
     dummy,
     ~useEphemeralWebSession,
     ~appearance=nativeProp.configuration.appearance,
+    ~environment=nativeProp.hyperswitchConfig.environment,
   )
 
   switch res.status {
-  | Success => {
-      let s = await retrieveAPICall(nativeProp)
-      let isNullResponse = s->Option.map(json => json == JSON.Encode.null)->Option.getOr(true)
-      if isNullResponse {
-        errorCallback(~errorMessage=PaymentConfirmTypes.defaultConfirmError)
-      } else {
-        let status =
-          s
-          ->Option.flatMap(JSON.Decode.object)
-          ->Option.flatMap(d => d->Dict.get("status"))
-          ->Option.flatMap(JSON.Decode.string)
-          ->Option.getOr("")
-        switch status {
-        | "succeeded"
-        | "processing"
-        | "requires_capture"
-        | "requires_confirmation"
-        | "cancelled"
-        | "requires_merchant_action" =>
-          responseCallback(
-            ~status=({status, message: "", code: "", type_: ""}: PaymentConfirmTypes.error),
-          )
-        | _ =>
-          errorCallback(
-            ~errorMessage=({status, message: "", type_: "", code: ""}: PaymentConfirmTypes.error),
-          )
-        }
-      }
-    }
+  // The redirect URL only says how the payment ended; the payment's own status decides.
+  | Returned => await finishWithRetrievedStatus(~nativeProp, ~responseCallback, ~errorCallback)
   | Cancel => errorCallback(~errorMessage=PaymentConfirmTypes.defaultCancelError)
-  | Failed => errorCallback(~errorMessage=PaymentConfirmTypes.defaultConfirmError)
   | _ =>
     errorCallback(
       ~errorMessage={
@@ -199,7 +203,12 @@ let handleInvokeDDCFlow = (
     (nextAction->Option.getOr(PaymentConfirmTypes.defaultNextAction)).ddc_data->Option.getOr(
       DdcTypes.defaultDdcData,
     )
-  HyperModule.openIframeBridge(iframeUrl, timeoutMs, rawMessage => {
+  // Never load an unvalidated URL into the bridge; an unsafe URL fails like a DDC timeout.
+  let openIframeBridge =
+    iframeUrl->Utils.isSafeApiSuppliedUrl(~env=nativeProp.hyperswitchConfig.environment)
+      ? HyperModule.openIframeBridge
+      : (_, _, callback) => callback("")
+  openIframeBridge(iframeUrl, timeoutMs, rawMessage => {
     if rawMessage === "" {
       errorCallback(
         ~errorMessage=(
@@ -226,36 +235,11 @@ let handleInvokeDDCFlow = (
 
       switch nextActionType {
       | "redirect_to_url" if redirectUrl !== "" =>
-        if (
-          redirectUrl->String.includes("status=succeeded") ||
-          redirectUrl->String.includes("status=processing") ||
-          redirectUrl->String.includes("status=requires_capture") ||
-          redirectUrl->String.includes("status=partially_captured")
-        ) {
-          let _ = (
-            async () => {
-              let s = await retrieveAPICall(nativeProp)
-              let status =
-                s
-                ->Option.flatMap(JSON.Decode.object)
-                ->Option.flatMap(d => d->Dict.get("status"))
-                ->Option.flatMap(JSON.Decode.string)
-                ->Option.getOr("")
-              responseCallback(
-                ~status=({status, message: "", code: "", type_: ""}: PaymentConfirmTypes.error),
-              )
-            }
-          )()
-        } else if (
-          redirectUrl->String.includes("status=failed") ||
-            redirectUrl->String.includes("status=requires_payment_method")
-        ) {
-          errorCallback(
-            ~errorMessage=(
-              {status: "failed", message: "", type_: "", code: ""}: PaymentConfirmTypes.error
-            ),
-          )
-        } else {
+        switch redirectUrl->BrowserHook.getReturnedStatus {
+        // Already back with a status: the payment's own status decides.
+        | Some(_) =>
+          finishWithRetrievedStatus(~nativeProp, ~responseCallback, ~errorCallback)->ignore
+        | None =>
           browserRedirectionHandler(
             ~nativeProp,
             ~openUrl=redirectUrl,
@@ -310,6 +294,13 @@ let confirmCall = async (headlessModule, body, nativeProp, sdkAuthorization) =>
     headlessModule.exitHeadless(
       nativeProp.rootTag,
       PaymentConfirmTypes.updateInProgressError->HyperModule.resStatusPayload,
+    )
+  } else if (
+    nativeProp->PaymentUtils.hasConflictingConfirmAuthorization(~supplied=sdkAuthorization)
+  ) {
+    headlessModule.exitHeadless(
+      nativeProp.rootTag,
+      PaymentUtils.conflictingPublishableKeyError->HyperModule.resStatusPayload,
     )
   } else {
     let res = await confirmAPICall(nativeProp, body, sdkAuthorization)
@@ -802,7 +793,7 @@ let getPaymentSession = (
               let confirmProp = switch request->Utils.getOptionString("sdkAuthorization") {
               | Some(sdkAuthorization) =>
                 nativeProp->PaymentUtils.withSdkAuthorization(sdkAuthorization)
-              | None => nativeProp
+              | None => Ok(nativeProp)
               }
               let answering = {
                 ...headlessModule,
@@ -814,16 +805,17 @@ let getPaymentSession = (
               let refuse = error =>
                 answering.exitHeadless(nativeProp.rootTag, error->HyperModule.resStatusPayload)
 
-              let confirm = (token, ~current, ~sessions) =>
+              let confirm = (confirmProp, token, ~current, ~sessions) =>
                 switch findMethod(token, ~current) {
                 | Some(data) =>
                   processRequest(answering, confirmProp, data, response, sessions, ~getCvc)->ignore
                 | None => refuse(getDefaultError)
                 }
-              switch request->Utils.getOptionString("paymentToken") {
-              | Some(token) if confirmProp === nativeProp =>
-                confirm(token, ~current=spmData, ~sessions)
-              | Some(token) =>
+              switch (confirmProp, request->Utils.getOptionString("paymentToken")) {
+              | (Error(error), _) => refuse(error)
+              | (Ok(confirmProp), Some(token)) if confirmProp === nativeProp =>
+                confirm(confirmProp, token, ~current=spmData, ~sessions)
+              | (Ok(confirmProp), Some(token)) =>
                 // The session moved to another intent and this callback, registered under the
                 // previous one, was taken before the surface registered again: a merchant that
                 // confirms from its updateIntent result gets here. The wallet sessions held here
@@ -837,7 +829,7 @@ let getPaymentSession = (
                 )
                 ->Promise.thenResolve(loaded =>
                   switch loaded {
-                  | Ok((current, sessions)) => confirm(token, ~current, ~sessions)
+                  | Ok((current, sessions)) => confirm(confirmProp, token, ~current, ~sessions)
                   | Error(error) => refuse(error)
                   }
                 )
@@ -846,7 +838,7 @@ let getPaymentSession = (
                   Promise.resolve()
                 })
                 ->ignore
-              | None => refuse(getDefaultError)
+              | (Ok(_), None) => refuse(getDefaultError)
               }
             },
           )

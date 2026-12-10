@@ -197,6 +197,8 @@ let useApiLogWrapper = () => {
     ~paymentExperience=?,
     (),
   ) => {
+    let url = url->SecurityUtils.redactUrl
+    let data = data->SecurityUtils.redactSensitiveData
     let (value, internalMetadata) = switch apiLogType {
     | Request => ([("url", url->JSON.Encode.string)], [])
     | Response => (
