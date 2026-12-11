@@ -453,8 +453,8 @@ jobs:
           yarn bundle:android
           yarn bundle:android:pm
           yarn bundle:android:pmm
-          check_bundles . app/src/main/assets/hyperswitch.payments.bundle hyperswitch-sdk-android-payment-methods/src/main/assets/hyperswitch.pm.bundle hyperswitch-sdk-android-payment-method-management/src/main/assets/hyperswitch.pmm.bundle
-          git add ./app/src/main/assets/hyperswitch.payments.bundle ./hyperswitch-sdk-android-payment-methods/src/main/assets/hyperswitch.pm.bundle ./hyperswitch-sdk-android-payment-method-management/src/main/assets/hyperswitch.pmm.bundle
+          check_bundles . hyperswitch-sdk-android/src/main/assets/hyperswitch.payments.bundle hyperswitch-sdk-android-payment-methods/src/main/assets/hyperswitch.pm.bundle hyperswitch-sdk-android-payment-method-management/src/main/assets/hyperswitch.pmm.bundle
+          git add ./hyperswitch-sdk-android/src/main/assets/hyperswitch.payments.bundle ./hyperswitch-sdk-android-payment-methods/src/main/assets/hyperswitch.pm.bundle ./hyperswitch-sdk-android-payment-method-management/src/main/assets/hyperswitch.pmm.bundle
 
           if ! git diff --staged --quiet; then
             git commit -m "chore(release): v${VERSION} Android Bundle update" -m "Built from ${CORE_COMMIT}"
@@ -521,7 +521,7 @@ jobs:
           # releases-v<version>/android/hyperswitch.{payments,pm,pmm}.bundle and releases-v<version>/ios/hyperswitch.{payments,pm,pmm}.bundle.
           RELEASE_DIR="releases-v${VERSION}"
           mkdir -p "$RUNNER_TEMP/$RELEASE_DIR/android" "$RUNNER_TEMP/$RELEASE_DIR/ios"
-          cp android/app/src/main/assets/hyperswitch.payments.bundle "$RUNNER_TEMP/$RELEASE_DIR/android/hyperswitch.payments.bundle"
+          cp android/hyperswitch-sdk-android/src/main/assets/hyperswitch.payments.bundle "$RUNNER_TEMP/$RELEASE_DIR/android/hyperswitch.payments.bundle"
           cp android/hyperswitch-sdk-android-payment-methods/src/main/assets/hyperswitch.pm.bundle "$RUNNER_TEMP/$RELEASE_DIR/android/hyperswitch.pm.bundle"
           cp android/hyperswitch-sdk-android-payment-method-management/src/main/assets/hyperswitch.pmm.bundle "$RUNNER_TEMP/$RELEASE_DIR/android/hyperswitch.pmm.bundle"
           cp ios/hyperswitchSDK/Core/Resources/hyperswitch.payments.bundle "$RUNNER_TEMP/$RELEASE_DIR/ios/hyperswitch.payments.bundle"

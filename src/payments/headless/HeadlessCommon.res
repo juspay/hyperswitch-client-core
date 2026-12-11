@@ -44,7 +44,7 @@ let browserRedirectionHandler = async (
   )
 
   switch res.status {
-  | Success => {
+  | Returned => {
       let s = await retrieveAPICall(nativeProp)
       let isNullResponse = s->ApiPayments.statusOf->Option.isNone
       if isNullResponse {
@@ -69,7 +69,6 @@ let browserRedirectionHandler = async (
       }
     }
   | Cancel => errorCallback(~errorMessage=PaymentConfirmTypes.defaultCancelError)
-  | Failed => errorCallback(~errorMessage=PaymentConfirmTypes.defaultConfirmError)
   | _ =>
     errorCallback(
       ~errorMessage={

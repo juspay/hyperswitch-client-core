@@ -101,7 +101,6 @@ let useBrowserHook = () => {
   let intervalId = React.useRef(Nullable.null)
   let redirectionSuccessHandler = BrowserRedirectionHooks.useBrowserRedirectionSuccessHook()
   let redirectionCancelHandler = BrowserRedirectionHooks.useBrowserRedirectionCancelHook()
-  let redirectionFailureHandler = BrowserRedirectionHooks.useBrowserRedirectionFailedHook()
   async (
     ~clientSecret,
     ~publishableKey,
@@ -123,12 +122,11 @@ let useBrowserHook = () => {
     )
 
     switch res.status {
-    | Success => {
+    | Returned => {
         let s = await retrievePayment(Payment, clientSecret, publishableKey)
         redirectionSuccessHandler(~s, ~errorCallback, ~responseCallback)
       }
     | Cancel => redirectionCancelHandler(~errorCallback, ~paymentMethod, ~responseCallback)
-    | Failed => redirectionFailureHandler(~errorCallback)
     | _ =>
       errorCallback(
         ~errorMessage={

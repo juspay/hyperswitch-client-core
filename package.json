@@ -15,7 +15,7 @@
     "ios": "react-native run-ios --scheme HyperswitchDemo",
     "run:ios": "bundle && react-native run-ios --scheme HyperswitchDemo",
     "android": "react-native run-android --appIdSuffix demoapp --main-activity .demoapp.MainActivity && yarn run adb",
-    "bundle:android": "react-native bundle  --reset-cache --platform android --dev false --entry-file index.payments.js --bundle-output android/app/src/main/assets/hyperswitch.payments.bundle",
+    "bundle:android": "react-native bundle  --reset-cache --platform android --dev false --entry-file index.payments.js --bundle-output android/hyperswitch-sdk-android/src/main/assets/hyperswitch.payments.bundle",
     "bundle:rn:android": "react-native bundle  --reset-cache --platform android --dev false --entry-file index.payments.js --bundle-output ../react-native-hyperswitch/packages/@juspay-tech/react-native-hyperswitch/android/src/main/assets/hyperswitch.payments.bundle",
     "bundle:ios": "react-native bundle --reset-cache --platform ios --dev false --entry-file index.payments.js --bundle-output ios/hyperswitchSDK/Core/Resources/hyperswitch.payments.bundle",
     "build:web": "rm -rf web/dist/ && webpack --mode=production --config web/webpack.config.js",

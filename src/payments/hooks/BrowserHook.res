@@ -34,13 +34,9 @@ type properties = {
 
 type res = {url: option<string>, message: string, \"type": string}
 
-type status = Success | Failed | Cancel | Error
+type status = Returned | Cancel | Error
 
-type browserRes = {
-  paymentID: string,
-  amount: string,
-  status: status,
-}
+type browserRes = {status: status}
 
 module InAppBrowser = {
   @module("react-native-inappbrowser-reborn") @scope("InAppBrowser")
@@ -157,57 +153,18 @@ let openUrl = (
           )
         })
   }->Promise.then(res => {
-    try {
+    let status = try {
       let message = WebKit.platform === #ios ? res.url->Option.getOr("") : res.message
-      if (
-        message->String.includes("status=succeeded") ||
-        message->String.includes("status=processing") ||
-        message->String.includes("status=requires_capture") ||
-        message->String.includes("status=partially_captured")
-      ) {
-        let resP = message->String.split("&")
-        let am = (resP[2]->Option.getOr("")->String.split("="))[1]->Option.getOr("")
-        let browserRes = {
-          paymentID: (resP[1]->Option.getOr("")->String.split("="))[1]->Option.getOr(""),
-          amount: am,
-          status: Success,
-        }
-        Promise.resolve(browserRes)
-      } else if (
-        message->String.includes("status=failed") ||
-          message->String.includes("status=requires_payment_method")
-      ) {
-        let resP = message->String.split("&")
-        let am = (resP[2]->Option.getOr("")->String.split("="))[1]->Option.getOr("")
-        let browserRes = {
-          paymentID: String.split(resP[1]->Option.getOr(""), "=")[1]->Option.getOr(""),
-          amount: am,
-          status: Failed,
-        }
-        Promise.resolve(browserRes)
+      if message->String.includes("status=") {
+        Returned
       } else if res.\"type" == "cancel" {
-        let browserRes = {
-          paymentID: "",
-          amount: "",
-          status: Cancel,
-        }
-        Promise.resolve(browserRes)
+        Cancel
       } else {
-        let browserRes = {
-          paymentID: "",
-          amount: "",
-          status: Error,
-        }
-        Promise.resolve(browserRes)
+        Error
       }
     } catch {
-    | _ =>
-      let browserRes = {
-        paymentID: "",
-        amount: "",
-        status: Failed,
-      }
-      Promise.resolve(browserRes)
+    | _ => Returned
     }
+    Promise.resolve({status: status})
   })
 }

@@ -81,12 +81,7 @@ jobs:
           fetch-depth: 0
 
       - name: Checkout Shared code
-        uses: actions/checkout@v4.4.0
-        with:
-          persist-credentials: false
-          repository: juspay/hyperswitch-sdk-utils
-          ref: main
-          path: shared-code
+        run: git submodule update --init --depth 1 shared-code
 
       - name: Run GitLeaks on main repository
         uses: gitleaks/gitleaks-action@v2.3.9
@@ -105,12 +100,7 @@ jobs:
           persist-credentials: false
 
       - name: Checkout Shared code
-        uses: actions/checkout@v4.4.0
-        with:
-          persist-credentials: false
-          repository: juspay/hyperswitch-sdk-utils
-          ref: main
-          path: shared-code
+        run: git submodule update --init --depth 1 shared-code
 
       - name: Scan for forbidden words
         run: |
@@ -156,12 +146,7 @@ jobs:
           persist-credentials: false
 
       - name: Checkout Shared code
-        uses: actions/checkout@v4.4.0
-        with:
-          persist-credentials: false
-          repository: juspay/hyperswitch-sdk-utils
-          ref: main
-          path: shared-code
+        run: git submodule update --init --depth 1 shared-code
 
       - name: Set up Node.js
         uses: actions/setup-node@v4.4.0
