@@ -76,6 +76,7 @@ let make = (
   }, [customerPaymentMethods])
 
   let emitter = PaymentEvents.usePaymentEventEmitter()
+  let emitCardDetails = PaymentEvents.useCardDetailsEmitter(~isFocused=isScreenFocus)
 
   let prevStatusRef = React.useRef(None)
 
@@ -628,23 +629,24 @@ let make = (
     }
   }
 
-  React.useEffect1(() => {
-    switch selectedToken {
-    | Some(token) =>
+  React.useEffect2(() => {
+    switch (isScreenFocus, selectedToken) {
+    | (true, Some(token)) =>
       let event = PaymentEvents.buildPaymentMethodStatusEvent(
         ~paymentMethod=token.payment_method_str,
         ~paymentMethodType=token.payment_method_type,
         ~isSavedPaymentMethod=true,
+        ~isOneClickWallet=token.payment_method === PaymentMethodType.WALLET,
       )
       emitter.emitPaymentMethodStatus(~event)
-    | None => ()
+    | _ => ()
     }
     None
-  }, [selectedToken])
+  }, (selectedToken, isScreenFocus))
 
-  React.useEffect4(() => {
-    switch selectedToken {
-    | Some(token) =>
+  React.useEffect5(() => {
+    switch (isScreenFocus, selectedToken) {
+    | (true, Some(token)) =>
       let isFormComplete = switch token.payment_method {
       | CARD =>
         if isVaultCvc {
@@ -684,13 +686,13 @@ let make = (
           ~expiryYear=card.expiry_year,
           ~isCvcComplete=isFormComplete,
         )
-        emitter.emitCardInfo(~info)
+        emitCardDetails(info)
       | None => ()
       }
-    | None => ()
+    | _ => prevStatusRef.current = None
     }
     None
-  }, (selectedToken, savedCardCvv, isVaultCvc, vaultCvcValid))
+  }, (selectedToken, savedCardCvv, isVaultCvc, vaultCvcValid, isScreenFocus))
 
   // The credentials key is a dep so the stored closure is rebuilt after updateIntent moves
   // the session to a new intent; otherwise it would confirm the old one.

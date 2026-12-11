@@ -46,6 +46,7 @@ let make = (
   ~fields: array<SuperpositionTypes.fieldConfig>,
   ~createFieldValidator,
   ~formatValue,
+  ~isFocused,
   ~enabledCardSchemes: array<string>=[],
   ~accessible=?,
   ~checkEligibility: option<string> => unit=_ => (),
@@ -62,7 +63,7 @@ let make = (
   | (Some(cardNumberConfig), Some(cardExpiryMonthConfig), Some(cardExpiryYearConfig)) => {
       let (nativeProp, _) = React.useContext(NativePropContext.nativePropContext)
       let {eligibilityStatus} = React.useContext(DynamicFieldsContext.dynamicFieldsContext)
-      let emitter = PaymentEvents.usePaymentEventEmitter()
+      let emitCardDetails = PaymentEvents.useCardDetailsEmitter(~isFocused)
       let (expireDate, setExpireDate) = React.useState(() => "")
 
       let {
@@ -207,10 +208,13 @@ let make = (
       let brand = cardNetworkInput.value->Option.getOr("")
 
       React.useEffect(() => {
-        let info = PaymentEvents.buildCardInfo(~cardNumber, ~expiry=expireDate, ~cvc, ~brand)
-        emitter.emitCardInfo(~info)
+        if isFocused {
+          emitCardDetails(
+            PaymentEvents.buildCardInfo(~cardNumber, ~expiry=expireDate, ~cvc, ~brand),
+          )
+        }
         None
-      }, (cardNumber, expireDate, cvc, brand))
+      }, (isFocused, cardNumber, expireDate, cvc, brand))
 
       React.useEffect1(() => {
         let isValid = cardValid(cardNumber, brand)
