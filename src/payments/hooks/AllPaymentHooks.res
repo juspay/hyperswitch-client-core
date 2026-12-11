@@ -1,0 +1,390 @@
+open PaymentConfirmTypes
+open AllPaymentHelperHooks
+
+let useRetrieveHook = () => {
+  let (nativeProp, _) = React.useContext(NativePropContext.nativePropContext)
+  let config = ApiConfigHook.useApiConfig()
+
+  (type_, clientSecret, publishableKey, ~isForceSync=false) => {
+    switch type_ {
+    | Types.Payment =>
+      ApiPayments.retrieve(
+        {...config, publishableKey},
+        ~paymentId=nativeProp.paymentSessionConfig.paymentId,
+        ~clientSecret,
+        ~forceSync=isForceSync,
+      )
+    }
+  }
+}
+
+let useFetchClientData = () => {
+  let (nativeProp, _) = React.useContext(NativePropContext.nativePropContext)
+  let config = ApiConfigHook.useApiConfig()
+  () => {
+    switch WebKit.platform {
+    | #next => Promise.resolve(ApiClient.Success(Next.clientResponse))
+    | _ =>
+      ApiPayments.clientList(
+        config,
+        ~paymentId=nativeProp.paymentSessionConfig.paymentId,
+        ~clientSecret=nativeProp.paymentSessionConfig.clientSecret,
+      )
+    }
+  }
+}
+
+let useSessionTokenHook = () => {
+  let (nativeProp, _) = React.useContext(NativePropContext.nativePropContext)
+  let config = ApiConfigHook.useApiConfig()
+  (~wallet=[]) => {
+    switch WebKit.platform {
+    | #next => Promise.resolve(ApiClient.Success(Next.sessionsRes))
+    | _ =>
+      ApiPayments.sessionTokens(
+        config,
+        ~paymentId=nativeProp.paymentSessionConfig.paymentId,
+        ~clientSecret=nativeProp.paymentSessionConfig.clientSecret,
+        ~wallets=wallet,
+      )
+    }
+  }
+}
+
+//add a hook for /sdk-config
+let useSdkConfigHook = () => {
+  let (nativeProp, _) = React.useContext(NativePropContext.nativePropContext)
+  let config = ApiConfigHook.useApiConfig()
+  () =>
+    ApiPayments.sdkConfig(
+      config,
+      ~platformGroup=WebKit.platformGroup,
+      ~clientSecret=nativeProp.paymentSessionConfig.clientSecret,
+    )
+}
+
+let usePostSessionTokensHook = () => {
+  let (nativeProp, _) = React.useContext(NativePropContext.nativePropContext)
+  let (clientData, _, _) = React.useContext(AllApiDataContextNew.allApiDataContext)
+  let config = ApiConfigHook.useApiConfig()
+  (
+    ~paymentMethodData: ClientResponseType.paymentMethodEnabled,
+    ~sessionObject: SessionsType.sessions,
+    (),
+  ) => {
+    let payment_type_str =
+      clientData
+      ->Option.map(a => a.intent_data.payment_type_str)
+      ->Option.getOr(None)
+
+    let body =
+      PaymentUtils.generatePostSessionTokensBody(
+        ~nativeProp,
+        ~paymentMethodData,
+        ~sessionObject,
+        ~payment_type_str?,
+        (),
+      )->JSON.stringify
+
+    ApiPayments.postSessionTokens(
+      config,
+      ~paymentId=nativeProp.paymentSessionConfig.paymentId,
+      ~body,
+    )
+  }
+}
+
+let useBrowserHook = () => {
+  let retrievePayment = useRetrieveHook()
+  let (clientData, _, _) = React.useContext(AllApiDataContextNew.allApiDataContext)
+  let (nativeProp, _) = React.useContext(NativePropContext.nativePropContext)
+  let intervalId = React.useRef(Nullable.null)
+  let redirectionSuccessHandler = BrowserRedirectionHooks.useBrowserRedirectionSuccessHook()
+  let redirectionCancelHandler = BrowserRedirectionHooks.useBrowserRedirectionCancelHook()
+  let redirectionFailureHandler = BrowserRedirectionHooks.useBrowserRedirectionFailedHook()
+  async (
+    ~clientSecret,
+    ~publishableKey,
+    ~openUrl,
+    ~responseCallback,
+    ~errorCallback,
+    ~paymentMethod: option<string>=?,
+    ~useEphemeralWebSession=false,
+  ) => {
+    let res = await BrowserHook.openUrl(
+      openUrl,
+      Utils.getReturnUrl(
+        ~appId=nativeProp.sdkParams.appId,
+        ~appURL=clientData->Option.map(data => data.intent_data.return_url),
+      ),
+      intervalId,
+      ~useEphemeralWebSession,
+      ~appearance=nativeProp.configuration.appearance,
+    )
+
+    switch res.status {
+    | Success => {
+        let s = await retrievePayment(Payment, clientSecret, publishableKey)
+        redirectionSuccessHandler(~s, ~errorCallback, ~responseCallback)
+      }
+    | Cancel => redirectionCancelHandler(~errorCallback, ~paymentMethod, ~responseCallback)
+    | Failed => redirectionFailureHandler(~errorCallback)
+    | _ =>
+      errorCallback(
+        ~errorMessage={
+          status: res->JSON.stringifyAny->Option.getOr(""),
+          message: "",
+          type_: "",
+          code: "",
+        },
+        ~closeSDK={false},
+        (),
+      )
+    }
+    Promise.resolve()
+  }
+}
+
+let useRedirectHook = () => {
+  let (nativeProp, _) = React.useContext(NativePropContext.nativePropContext)
+  let (_, setLoading) = React.useContext(LoadingContext.loadingContext)
+  let browserRedirectionHandler = useBrowserHook()
+  let retrievePayment = useRetrieveHook()
+  let redirectionSuccessHandler = BrowserRedirectionHooks.useBrowserRedirectionSuccessHook()
+  let redirectionFailureHandler = BrowserRedirectionHooks.useBrowserRedirectionFailedHook()
+  let logger = LoggerHook.useLoggerHook()
+  let baseUrl = GlobalHooks.useGetBaseUrl()()
+  let handleNativeThreeDS = NetceteraThreeDsHooks.useExternalThreeDs()
+  let getOpenProps = PlaidHelperHook.usePlaidProps()
+  let redirectionHandler = RedirectionHooks.useRedirectionHelperHook()
+
+  (
+    ~body: string,
+    ~publishableKey: string,
+    ~clientSecret: string,
+    ~errorCallback: (~errorMessage: error, ~closeSDK: bool, unit) => unit,
+    ~paymentMethod,
+    ~paymentExperience: option<array<ClientResponseType.paymentExperience>>=?,
+    ~responseCallback: (~paymentStatus: LoadingContext.sdkPaymentState, ~status: error) => unit,
+    ~isCardPayment=false,
+    (),
+  ) => {
+    let handleInvokeThreeDSFlow = (~nextAction) => {
+      let netceteraSDKApiKey = nativeProp.configuration.netceteraSDKApiKey->Option.getOr("")
+      handleNativeThreeDS(
+        ~baseUrl,
+        ~appId=nativeProp.sdkParams.appId,
+        ~netceteraSDKApiKey,
+        ~clientSecret,
+        ~publishableKey,
+        ~sdkAuthorization=nativeProp.paymentSessionConfig.sdkAuthorization->Option.getOr(""),
+        ~nextAction,
+        ~retrievePayment,
+        ~sdkEnvironment=nativeProp.hyperswitchConfig.environment,
+        ~onSuccess=message => {
+          responseCallback(
+            ~paymentStatus=PaymentSuccess,
+            ~status={status: "succeeded", message, code: "", type_: ""},
+          )
+        },
+        ~onFailure=message => {
+          errorCallback(
+            ~errorMessage={status: "failed", message, type_: "", code: ""},
+            ~closeSDK={true},
+            (),
+          )
+        },
+      )
+    }
+
+    let handleThirdPartySDKSessionFlow = (~nextAction) => {
+      // TODO: add event loggers for analytics
+      let session_token = Option.getOr(nextAction, defaultNextAction).session_token
+      let openProps = getOpenProps(retrievePayment, responseCallback, errorCallback)
+      switch session_token {
+      | Some(token) =>
+        Plaid.create({token: token.open_banking_session_token})
+        Plaid.open_(openProps)->ignore
+      | None => ()
+      }
+    }
+
+    let handleBankTransferFlow = (~nextAction) => {
+      switch nextAction {
+      | None => ()
+      | Some(_data) => setLoading(ProcessingPayments)
+      }
+    }
+
+    let handleDefaultPaymentFlows = (~status, ~reUri, ~error: error) => {
+      let terminalStatusHandler = () => {status, message: "", code: "", type_: ""}
+
+      switch status {
+      | "succeeded" =>
+        logger(
+          ~logType=INFO,
+          ~value="",
+          ~category=USER_EVENT,
+          ~eventName=PAYMENT_SUCCESS,
+          ~paymentMethod,
+          ~paymentExperience?,
+          (),
+        )
+        responseCallback(~paymentStatus=PaymentSuccess, ~status=terminalStatusHandler())
+
+      | "requires_capture"
+      | "processing"
+      | "requires_confirmation"
+      | "requires_merchant_action" =>
+        responseCallback(~paymentStatus=ProcessingPayments, ~status=terminalStatusHandler())
+      | "requires_customer_action" =>
+        terminalStatusHandler()->ignore
+        logger(
+          ~logType=INFO,
+          ~category=USER_EVENT,
+          ~value="",
+          ~internalMetadata=reUri,
+          ~eventName=REDIRECTING_USER,
+          ~paymentMethod,
+          (),
+        )
+        browserRedirectionHandler(
+          ~clientSecret,
+          ~publishableKey,
+          ~openUrl=reUri,
+          ~responseCallback,
+          ~errorCallback,
+          ~useEphemeralWebSession=isCardPayment,
+          ~paymentMethod,
+        )->ignore
+
+      | statusVal =>
+        logger(
+          ~logType=ERROR,
+          ~value={statusVal ++ error.message->Option.getOr("")},
+          ~category=USER_EVENT,
+          ~eventName=PAYMENT_FAILED,
+          ~paymentMethod,
+          ~paymentExperience?,
+          (),
+        )
+        errorCallback(~errorMessage=error, ~closeSDK=true, ())
+        terminalStatusHandler()->ignore
+      }
+    }
+
+    let handleInvokeDDCFlow = (~nextAction) => {
+      let {iframeUrl, timeoutMs} =
+        (nextAction->Option.getOr(defaultNextAction)).ddc_data->Option.getOr(
+          DdcTypes.defaultDdcData,
+        )
+      HyperModule.openIframeBridge(iframeUrl, timeoutMs, rawMessage => {
+        if rawMessage === "" {
+          errorCallback(
+            ~errorMessage={
+              status: "failed",
+              message: "DDC failed or timed out",
+              type_: "invoke_ddc_error",
+              code: "ddc_failure",
+            },
+            ~closeSDK=true,
+            (),
+          )
+        } else {
+          let parsed = rawMessage->JSON.parseExn->Utils.getDictFromJson
+          let nextActionType =
+            parsed
+            ->Dict.get("next_action")
+            ->Option.flatMap(JSON.Decode.object)
+            ->Option.flatMap(d => d->Dict.get("type"))
+            ->Option.flatMap(JSON.Decode.string)
+            ->Option.getOr("")
+          let redirectUrl =
+            parsed
+            ->Dict.get("next_action")
+            ->Option.flatMap(JSON.Decode.object)
+            ->Option.flatMap(d => d->Dict.get("url"))
+            ->Option.flatMap(JSON.Decode.string)
+            ->Option.getOr("")
+          switch nextActionType {
+          | "redirect_to_url" if redirectUrl !== "" =>
+            if (
+              redirectUrl->String.includes("status=succeeded") ||
+              redirectUrl->String.includes("status=processing") ||
+              redirectUrl->String.includes("status=requires_capture") ||
+              redirectUrl->String.includes("status=partially_captured")
+            ) {
+              let _ = (
+                async () => {
+                  let s = await retrievePayment(Payment, clientSecret, publishableKey)
+                  redirectionSuccessHandler(~s, ~errorCallback, ~responseCallback)
+                }
+              )()
+            } else if (
+              redirectUrl->String.includes("status=failed") ||
+                redirectUrl->String.includes("status=requires_payment_method")
+            ) {
+              redirectionFailureHandler(~errorCallback)
+            } else {
+              browserRedirectionHandler(
+                ~clientSecret,
+                ~publishableKey,
+                ~openUrl=redirectUrl,
+                ~responseCallback,
+                ~errorCallback,
+                ~paymentMethod,
+              )->ignore
+            }
+          | _ =>
+            errorCallback(
+              ~errorMessage={
+                status: "failed",
+                message: `DDC failed: invalid next action type - ${nextActionType}`,
+                type_: "invoke_ddc_error",
+                code: "ddc_failure",
+              },
+              ~closeSDK=true,
+              (),
+            )
+          }
+        }
+      })
+    }
+
+    let handleApiRes = (~status, ~reUri, ~error: error, ~nextAction: option<nextAction>=?) => {
+      switch nextAction->PaymentUtils.getActionType {
+      | "three_ds_invoke" => handleInvokeThreeDSFlow(~nextAction)
+      | "third_party_sdk_session_token" => handleThirdPartySDKSessionFlow(~nextAction)
+      | "display_bank_transfer_information" => handleBankTransferFlow(~nextAction)
+      | "invoke_ddc" => handleInvokeDDCFlow(~nextAction)
+      | _ => handleDefaultPaymentFlows(~status, ~reUri, ~error)
+      }
+    }
+
+    if PaymentUtils.isIntentCurrent(nativeProp) {
+      redirectionHandler(~body, ~errorCallback, ~handleApiRes, ~publishableKey)->ignore
+    } else {
+      errorCallback(~errorMessage=PaymentConfirmTypes.updateInProgressError, ~closeSDK=false, ())
+    }
+  }
+}
+
+let useEligibilityCheckHook = () => {
+  let (nativeProp, _) = React.useContext(NativePropContext.nativePropContext)
+  let config = ApiConfigHook.useApiConfig()
+  (~paymentMethodType: string, ~paymentMethodData: JSON.t) => {
+    switch WebKit.platform {
+    | #next =>
+      Promise.resolve(
+        ApiClient.Success(`{"sdk_next_action":{"next_action":"confirm"}}`->JSON.parseExn),
+      )
+    | _ =>
+      ApiPayments.eligibility(
+        config,
+        ~paymentId=nativeProp.paymentSessionConfig.paymentId,
+        ~paymentMethodType,
+        ~paymentMethodData,
+      )
+    }
+  }
+}

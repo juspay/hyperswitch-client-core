@@ -100,7 +100,7 @@ jobs:
         run: |
           yarn bundle:android
           yarn bundle:android:pmm
-          yarn bundle:android:payment-methods
+          yarn bundle:android:pm
 
       - name: Build demo app
         run: cd android && ./gradlew :demo-app:assembleDebug

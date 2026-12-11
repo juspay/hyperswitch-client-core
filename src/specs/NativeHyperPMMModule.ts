@@ -20,8 +20,8 @@ export type PaymentExitResult = {
 
 /**
  * The Payment Methods Management realm's module. PMM surfaces run in their own
- * React host (entry `index.payment-method-management.js`, root component
- * `hyperPMM`, bundle `hyperswitch-payment-method-management.bundle`) — the
+ * React host (entry `index.pmm.js`, root component
+ * `hyperPMM`, bundle `hyperswitch.pmm.bundle`) — the
  * host only ever needs this module, never the
  * payments `HyperModule`. Same contract shape, PMM-scoped.
  */

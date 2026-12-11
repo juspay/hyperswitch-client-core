@@ -10,9 +10,9 @@ import { join } from 'path';
  */
 const ROOT = join(__dirname, '../../../..');
 const ENTRIES = [
-  'index.js',
-  'index.payment-methods.js',
-  'index.payment-method-management.js',
+  'index.payments.js',
+  'index.pm.js',
+  'index.pmm.js',
 ];
 
 /* The entry points are client-core's. This folder is also the payment-methods package's own source,
