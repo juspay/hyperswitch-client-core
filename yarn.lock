@@ -3047,14 +3047,14 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@juspay-tech/react-native-hyperswitch-vault@npm:1.0.1":
-  version: 1.0.1
-  resolution: "@juspay-tech/react-native-hyperswitch-vault@npm:1.0.1"
+"@juspay-tech/react-native-hyperswitch-vault@npm:1.0.6":
+  version: 1.0.6
+  resolution: "@juspay-tech/react-native-hyperswitch-vault@npm:1.0.6"
   peerDependencies:
     react: "*"
     react-native: "*"
     react-native-svg: "*"
-  checksum: e71e2a35b4b1393a9e19cca5f518a715696ea5bde91189b424badbfa2a307c43d7d2835d14c4aa9d9353fa21b317c7e985d50026cc9e7cb62e12d184490e304f
+  checksum: 6dd3b0ed13c4515b86c00edffa9831661cdaa04bfcff7be9804bc44d7a85dae6fc27e1d83895b14d44a40be7daee6f6ae37122fc5f7c83989c44d6713d2e3805
   languageName: node
   linkType: hard
 
@@ -10336,7 +10336,7 @@ __metadata:
     "@juspay-tech/react-native-hyperswitch-netcetera-3ds": ^0.3.1
     "@juspay-tech/react-native-hyperswitch-paypal": ^1.1.1
     "@juspay-tech/react-native-hyperswitch-scancard": ^0.3.1
-    "@juspay-tech/react-native-hyperswitch-vault": 1.0.1
+    "@juspay-tech/react-native-hyperswitch-vault": 1.0.6
     "@pmmmwh/react-refresh-webpack-plugin": ^0.5.15
     "@react-native-community/cli": 20.2.0
     "@react-native-community/cli-platform-android": 20.2.0

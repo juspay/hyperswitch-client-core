@@ -13,7 +13,7 @@
       "subdirs": true
     },
     {
-      "dir": "reactNativeWeb",
+      "dir": "web",
       "subdirs": true
     },
     {

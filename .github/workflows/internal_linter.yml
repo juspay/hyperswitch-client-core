@@ -116,7 +116,7 @@ jobs:
         run: |
           echo "🔍 Scanning for forbidden words..."
           forbidden_words=("Console.log" "mutable" "%identity")
-          excluded_files=("prepareS3.js" "server.js" "src/utility/logics/Window.res" "src/types/TabViewType.res" "src/contexts/EntranceGate.res" "shared-code/assets/README.md")
+          excluded_files=("prepareS3.js" "server.js" "src/common/utility/logics/Window.res" "src/payments/types/TabViewType.res" "src/common/contexts/EntranceGate.res" "shared-code/assets/README.md")
 
           # Create regex pattern for excluded files
           excluded_pattern=$(IFS='|'; echo "${excluded_files[*]}")

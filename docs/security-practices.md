@@ -112,7 +112,7 @@ paths = [
     "hyperswitchSDK/Core/Resources",
     "hyperswitch/hyperWrapper/Resources",
 ]
-regexes = ["hyperswitch.bundle"]
+regexes = ["hyperswitch.payments.bundle"]
 ```
 
 ---

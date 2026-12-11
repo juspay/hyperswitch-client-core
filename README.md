@@ -6,9 +6,26 @@ This repository hosts the essential components of the Hyperswitch SDK, which sup
 
 The `hyperswitch-client-core` is designed to function within a git submodule framework, facilitating integration with iOS, Android, React Native, Flutter, and Web platforms.
 
-### Setting up the SDK
+## Prerequisites
 
-For Android or iOS integration, initialize the necessary submodules using:
+- Node.js `^22.23.4`, `^24.22.1` or `>=26.12.1`
+- Yarn 3.6.4, provided through corepack:
+
+```sh
+corepack enable
+```
+
+## Setup
+
+### Submodules
+
+The repository uses three submodules:
+
+| Path          | Repository                                                                   |
+| ------------- | ---------------------------------------------------------------------------- |
+| `android`     | [hyperswitch-sdk-android](https://github.com/juspay/hyperswitch-sdk-android) |
+| `ios`         | [hyperswitch-sdk-ios](https://github.com/juspay/hyperswitch-sdk-ios)         |
+| `shared-code` | [hyperswitch-sdk-utils](https://github.com/juspay/hyperswitch-sdk-utils)     |
 
 ```sh
 git submodule update --init --recursive
@@ -16,43 +33,67 @@ git submodule update --init --recursive
 
 ### Installing Dependencies
 
-To install required dependencies:
-
 ```sh
 yarn install
 ```
 
-## Setting Up Environment Variables
-1. Rename the .en file to .env
+### Environment Variables
 
-2. Add the following environment variables to the .env file:
-
-``` .env
-HYPERSWITCH_PRODUCTION_URL=""
-HYPERSWITCH_INTEG_URL=""
-HYPERSWITCH_SANDBOX_URL=""
-HYPERSWITCH_LOGS_PATH="/logs/sdk"
-PROD_ASSETS_END_POINT=""
-SANDBOX_ASSETS_END_POINT=""
-INTEG_ASSETS_END_POINT=""
-```
-3. Set up SDK environment variables (e.g., Hyperswitch API Key and Publishable Key).
-
-- To obtain these keys, visit the [Hyperswitch dashboard](https://app.hyperswitch.io/dashboard/register).
-
-
-### Start the server
-
-Launch two terminal instances to start the servers:
+Copy the template and fill in the values:
 
 ```sh
-yarn run server     # This starts the mock server
-yarn run re:start   # This initiates the Rescript compiler
+cp .env.example .env
+```
+
+```.env
+# Hyperswitch API URLs for different environments
+HYPERSWITCH_PRODUCTION_URL=
+HYPERSWITCH_SANDBOX_URL=
+HYPERSWITCH_INTEG_URL=
+
+# Path for SDK logs
+HYPERSWITCH_LOGS_PATH="/logs/sdk"
+
+# Asset endpoints for different environments
+PROD_ASSETS_END_POINT=
+SANDBOX_ASSETS_END_POINT=
+INTEG_ASSETS_END_POINT=
+
+# Hyperswitch API keys & profile
+HYPERSWITCH_PUBLISHABLE_KEY=
+HYPERSWITCH_SECRET_KEY=
+PROFILE_ID=
+HYPERSWITCH_CUSTOMER_ID=
+
+# Profile and monitoring configuration
+SENTRY_DSN=
+SENTRY_ENV=
+SENTRY_ENABLE_NATIVE=
+
+# ClickToPay SDK configuration
+CTP_CUSTOMER_ID=
+CTP_CUSTOMER_EMAIL=
+
+# Netcetera SDK configuration
+NETCETERA_SDK_API_KEY=""
+```
+
+To obtain the API keys, visit the [Hyperswitch dashboard](https://app.hyperswitch.io/dashboard/register).
+
+## Running Locally
+
+### Start the servers
+
+Launch two terminal instances:
+
+```sh
+yarn run server     # Mock server on port 5252
+yarn run re:start   # ReScript compiler in watch mode
 ```
 
 ### Starting the Metro Server
 
-To begin the metro server for native app development:
+For native app development:
 
 ```sh
 yarn run start
@@ -60,37 +101,41 @@ yarn run start
 
 ### Launching the Playground
 
-To run the playground, use the following commands based on the target platform:
+| Platform | Command                                                      |
+| -------- | ------------------------------------------------------------ |
+| Web      | `yarn run web` (http://localhost:8082)                       |
+| Web demo | `yarn run web:demo` (web, mock server and demo app together) |
+| Android  | `yarn run android`                                           |
+| iOS      | `yarn run pod`, then `yarn run ios`                          |
 
-| Platform | Command            |
-| -------- | ------------------ |
-| Web      | `yarn run web`     |
-| Android  | `yarn run android` |
-| iOS      | `yarn run ios`     |
+`yarn run pod` generates the Xcode project and installs the pods. Run it once after cloning and whenever the iOS dependencies change.
 
 Upon successful setup, your application should be operational on your Android Emulator or iOS Simulator, assuming the emulator or simulator is configured properly. Additionally, the application can be executed directly from Android Studio or Xcode.
 
+Android debug builds load the JavaScript from Metro; release builds load the packaged bundle or an over-the-air update.
+
 ### Setup iOS local development
 
-The following table outlines the available configuration variables, their values, and descriptions:
+The `HyperswitchSource` key in `ios/hyperswitch/Info.plist` selects where the bundle loads from:
 
-| Key                 | Value         | Description                                      |
-| :------------------ | :------------ | :----------------------------------------------- |
-| `HyperswitchSource` | `LocalHosted` | Load the bundle from the Metro server            |
-| `HyperswitchSource` | `LocalBundle` | Load the bundle from a pre-compiled local bundle |
+| Value         | Description                                                                   |
+| :------------ | :---------------------------------------------------------------------------- |
+| `LocalHosted` | Load the bundle from the Metro server                                         |
+| `LocalBundle` | Load the bundle copied into the app                                           |
+| Not set       | Load the latest over-the-air update, otherwise the bundle packaged in the SDK |
 
-`HyperswitchSource` defaults to `LocalHosted`.
+The demo app sets `LocalHosted`.
 
 ### How to set variables
 
 During local development, you may need to set specific variables to configure the SDK's behavior. You can set these variables using Xcode, command line interface (CLI), or any text editor. All changes will be made inside ios folder(submodule).
 
-### Xcode
+#### Xcode
 
 Project > Targets > Info
 Custom iOS Target Properties
 
-### CLI
+#### CLI
 
 Alternatively, you can leverage the plutil command to modify the Info.plist file directly from the terminal. For example, to set the HyperswitchSource variable, execute the following command:
 
@@ -100,7 +145,7 @@ plutil -replace HyperswitchSource -string "LocalBundle" Info.plist
 
 Info.plist is present in hyperswitch directory.
 
-### Text Editor
+#### Text Editor
 
 If you prefer a more manual approach, you can open the Info.plist file in a text editor and add or modify the required keys and their corresponding values. For instance:
 
@@ -108,6 +153,57 @@ If you prefer a more manual approach, you can open the Info.plist file in a text
 <key>HyperswitchSource</key>
 <string>LocalHosted</string>
 ```
+
+## Project Layout
+
+```
+src/
+  payments/                    Payment sheet, widgets and headless flows (ReScript)
+  payment-method-management/   Saved payment method management (ReScript)
+  payment-methods/             Payment methods SDK (TypeScript)
+  common/                      Code shared by payments and payment method management
+shared-code/sdk-utils/         ReScript shared with hyperswitch-web, including the API layer in api/
+web/                Web build (webpack)
+maestro/                       End-to-end tests
+```
+
+Each SDK has its own entry point and bundle:
+
+| Entry               | Bundle                        | Contents                  |
+| ------------------- | ----------------------------- | ------------------------- |
+| `index.payments.js` | `hyperswitch.payments.bundle` | Payments                  |
+| `index.pm.js`       | `hyperswitch.pm.bundle`       | Payment methods           |
+| `index.pmm.js`      | `hyperswitch.pmm.bundle`      | Payment method management |
+
+## Building Bundles
+
+Build the ReScript sources with `yarn run re:build` first, then:
+
+| Command                       | Output                                                                        |
+| ----------------------------- | ----------------------------------------------------------------------------- |
+| `yarn run bundle:android`     | `android/app/src/main/assets/hyperswitch.payments.bundle`                     |
+| `yarn run bundle:android:pm`  | `android/app/src/main/assets/hyperswitch.pm.bundle`                           |
+| `yarn run bundle:android:pmm` | `android/app/src/main/assets/hyperswitch.pmm.bundle`                          |
+| `yarn run bundle:ios`         | `ios/hyperswitchSDK/Core/Resources/hyperswitch.payments.bundle`               |
+| `yarn run bundle:ios:pm`      | `ios/hyperswitchSDK/PaymentMethods/Resources/hyperswitch.pm.bundle`           |
+| `yarn run bundle:ios:pmm`     | `ios/hyperswitchSDK/PaymentMethodManagement/Resources/hyperswitch.pmm.bundle` |
+| `yarn run build:web`          | `web/dist/`                                                        |
+
+## Testing
+
+```sh
+yarn run test           # Jest
+yarn run lint           # ESLint
+yarn run typecheck:pm   # TypeScript check of src/payment-methods
+```
+
+End-to-end tests run with Maestro (`yarn run e2e:server`, then `yarn run e2e:android`). See [maestro/README.md](maestro/README.md).
+
+## Further Docs
+
+- [Android setup](docs/README-android.md)
+- [iOS setup](docs/README-ios.md)
+- [Security practices](docs/security-practices.md)
 
 ## Integration
 
