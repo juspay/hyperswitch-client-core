@@ -1,3 +1,18 @@
+# [1.14.0](https://github.com/juspay/hyperswitch-client-core/compare/v1.13.0...v1.14.0) (2026-12-11)
+
+
+### Bug Fixes
+
+* pipeline fixes ([#628](https://github.com/juspay/hyperswitch-client-core/issues/628)) ([d9a9459](https://github.com/juspay/hyperswitch-client-core/commit/d9a94591365e3a1bf9e4b83ad7097e3a4aaae390))
+* remove done button from keyboard ([#621](https://github.com/juspay/hyperswitch-client-core/issues/621)) ([312b620](https://github.com/juspay/hyperswitch-client-core/commit/312b62001fd6c046b785a8b3eee18e6396a4d41e))
+
+
+### Features
+
+* **payment-methods:** add src/payment-methods from react-native-hyperswitch ([#625](https://github.com/juspay/hyperswitch-client-core/issues/625)) ([d9be8f4](https://github.com/juspay/hyperswitch-client-core/commit/d9be8f4b0569c193d2a61e7350e912c647aeeffc))
+* **payment-methods:** remove src/payment-methods and add the native PM SDK's changes outside it ([#622](https://github.com/juspay/hyperswitch-client-core/issues/622)) ([324a716](https://github.com/juspay/hyperswitch-client-core/commit/324a716b253025513f67877ecb3def4a7abae638))
+* pm-card-form ([#627](https://github.com/juspay/hyperswitch-client-core/issues/627)) ([90db17d](https://github.com/juspay/hyperswitch-client-core/commit/90db17dffc7596332cbcfa3f65ea63d000f79954))
+
 # [1.13.0](https://github.com/juspay/hyperswitch-client-core/compare/v1.12.2...v1.13.0) (2026-12-10)
 
 
