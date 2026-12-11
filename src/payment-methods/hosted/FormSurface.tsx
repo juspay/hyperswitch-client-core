@@ -1,11 +1,16 @@
-import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 
 import { coreOf } from '../core/formRegistry';
 import { hostBridge } from './bridge';
 import type { HostBridge } from './bridge';
-import { descriptorKey, readFormDescriptor } from './descriptor';
-import { getForm, openForm, subscribeForms } from './forms';
-import { FormEvent } from './protocol';
+import {
+  attemptOf,
+  descriptorKey,
+  readFormDescriptor,
+  withoutRequests,
+} from './descriptor';
+import { getForm, openForm, subscribeForms, tokenizeForm } from './forms';
+import { FORM_REQUESTS, FormEvent } from './protocol';
 
 export interface FormSurfaceProps {
   props?: unknown;
@@ -16,46 +21,50 @@ export interface FormSurfaceProps {
 const NO_STORE = () => () => {};
 const NO_SNAPSHOT = () => undefined;
 
-/* Draws nothing. The form lives exactly as long as this screen does, which
-   gives the host one plain way to end it: stop the screen. */
+/* Draws nothing. The form lives exactly as long as this screen does. */
 export function FormSurface({
   props,
   rootTag,
   bridge = hostBridge,
 }: FormSurfaceProps) {
-  const key = descriptorKey(props);
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- key is props by value
+  const key = descriptorKey(withoutRequests(props, FORM_REQUESTS));
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- key is the form's props by value
   const parsed = useMemo(() => readFormDescriptor(props), [key]);
 
-  const [owned, setOwned] = useState(false);
   useEffect(() => {
     if (!parsed.ok) {
       bridge.emitForm(rootTag, FormEvent.Error, { message: parsed.message });
       return undefined;
     }
-    const close = openForm(parsed.descriptor, rootTag, bridge);
-    if (!close) return undefined;
-
-    setOwned(true);
-    return () => {
-      setOwned(false);
-      close();
-    };
+    return openForm(parsed.descriptor, rootTag, bridge);
   }, [parsed, rootTag, bridge]);
 
-  const formId = parsed.ok ? parsed.descriptor.formId : undefined;
-  const form = useSyncExternalStore(subscribeForms, () =>
-    owned && formId !== undefined ? getForm(formId) : undefined
-  );
-  const core = form?.instance ? coreOf(form.instance) : undefined;
+  const form = useSyncExternalStore(subscribeForms, () => getForm(rootTag));
+  const instance = form?.instance;
+
+  /* The host asks for a tokenize by naming a new attempt in the props. One asked
+     for while the form is still opening runs as soon as there is a form. */
+  const attempt = attemptOf(props, 'tokenize');
+  const asked = useRef(0);
+  const latest = useRef(props);
+  latest.current = props;
+  useEffect(() => {
+    if (!instance || attempt <= asked.current) return;
+    asked.current = attempt;
+    const request = (
+      latest.current as { tokenize?: { providerData?: unknown } }
+    ).tokenize;
+    tokenizeForm(rootTag, attempt, request?.providerData, bridge);
+  }, [instance, attempt, rootTag, bridge]);
+
+  const core = instance ? coreOf(instance) : undefined;
   const collector = useSyncExternalStore(
     core ? core.subscribe : NO_STORE,
     core ? () => core.collector : NO_SNAPSHOT
   );
 
   /* Some vaults only work while something of theirs is mounted (the Hyperswitch
-     vault's tokenizer is one). Only the screen that owns the form mounts it, so
-     a refused duplicate cannot start a second one. */
+     vault's tokenizer is one). */
   const DetachedHost = core?.adapter.DetachedHost;
   if (!DetachedHost || collector === undefined) return null;
   return <DetachedHost collector={collector} />;

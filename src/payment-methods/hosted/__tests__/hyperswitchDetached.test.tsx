@@ -6,8 +6,7 @@ import { render, waitFor, act } from '@testing-library/react-native';
 
 import { mockFetch } from '../../__fixtures__/mockFetch';
 import type { ElementType } from '../../core/types';
-import type { HostBridge, RawCommand } from '../bridge';
-import { startCommands } from '../commands';
+import type { HostBridge } from '../bridge';
 import { FieldSurface } from '../FieldSurface';
 import { FormSurface } from '../FormSurface';
 import { getForm } from '../forms';
@@ -21,13 +20,12 @@ import {
   SURFACE_TYPE_FIELD,
   SURFACE_TYPE_FORM,
 } from '../protocol';
-import type { CommandResultPayload } from '../protocol';
+import type { TokenizeResultPayload } from '../protocol';
 import { toWire } from '../wire';
 
 /* The real Hyperswitch vault behind the hosted screens, the way the PM bundle
    wires it. Only the network is mocked. */
 
-const FORM_ID = 'form-hs';
 const FORM_TAG = 5;
 const PAN = '4242424242424242';
 const CVC = '123';
@@ -56,54 +54,48 @@ const mockNetwork = (...args: Parameters<typeof mockFetch>) => {
 function mockHost() {
   /* Everything is recorded as it would cross to native: after the wire rules. */
   const sent: Array<{ to: number; event: string; payload: any }> = [];
-  let listener: ((command: RawCommand) => void) | null = null;
 
   const bridge: HostBridge = {
     emitField: (rootTag, event, payload) =>
       void sent.push({ to: rootTag, event, payload: toWire(event, payload) }),
     emitForm: (rootTag, event, payload) =>
       void sent.push({ to: rootTag, event, payload: toWire(event, payload) }),
-    onCommand: (next) => {
-      listener = next;
-      return () => {
-        listener = null;
-      };
-    },
   };
-  cleanups.push(startCommands(bridge));
   cleanups.push(registerHostedAdapters());
 
   return {
     bridge,
     sent,
     of: (event: string) => sent.filter((e) => e.event === event),
-    send: (command: RawCommand) => listener?.(command),
-    replyTo: (commandId: string) =>
+    answerTo: (attempt: number) =>
       sent.find(
         (e) =>
-          e.event === FormEvent.CommandResult &&
-          e.payload.commandId === commandId
-      )?.payload as CommandResultPayload | undefined,
+          e.event === FormEvent.TokenizeResult && e.payload.attempt === attempt
+      )?.payload as TokenizeResultPayload | undefined,
   };
 }
 
 function mount(host: ReturnType<typeof mockHost>) {
-  const form = render(
+  const formSurface = (attempt?: number) => (
     <FormSurface
       bridge={host.bridge}
       rootTag={FORM_TAG}
       props={{
         type: SURFACE_TYPE_FORM,
         protocolVersion: PROTOCOL_VERSION,
-        formId: FORM_ID,
         hyper: { publishableKey: 'pk_snd_1', environment: 'SANDBOX' },
         vaultDetails: {
           vaultType: 'hyperswitch',
           vaultData: { sdkAuthorization: AUTH, environment: 'SANDBOX' },
         },
+        ...(attempt === undefined ? {} : { tokenize: { attempt } }),
       }}
     />
   );
+  const form = render(formSurface());
+  /* The host names a new attempt in the form's props. */
+  const tokenize = (attempt = 1) =>
+    act(async () => form.rerender(formSurface(attempt)));
   const field = (elementType: ElementType, rootTag: number) =>
     render(
       <FieldSurface
@@ -112,7 +104,7 @@ function mount(host: ReturnType<typeof mockHost>) {
         props={{
           type: SURFACE_TYPE_FIELD,
           protocolVersion: PROTOCOL_VERSION,
-          formId: FORM_ID,
+          formTag: FORM_TAG,
           elementType,
         }}
       />
@@ -144,18 +136,8 @@ function mount(host: ReturnType<typeof mockHost>) {
     await enter('cardCvc', CVC);
   };
 
-  return { form, views, typeCard };
+  return { form, views, typeCard, tokenize };
 }
-
-const tokenize = (host: ReturnType<typeof mockHost>) =>
-  act(async () => {
-    host.send({
-      rootTag: FORM_TAG,
-      formId: FORM_ID,
-      commandId: 'c1',
-      name: 'tokenize',
-    });
-  });
 
 const describeIfAvailable = hyperswitchDetachedAvailable
   ? describe
@@ -188,10 +170,10 @@ describeIfAvailable('hosted screens over the real Hyperswitch vault', () => {
     const host = mockHost();
     mockNetwork({ ok: false, status: 400 });
 
-    const { typeCard } = mount(host);
+    const { typeCard, tokenize } = mount(host);
     await typeCard();
-    await tokenize(host);
-    await waitFor(() => expect(host.replyTo('c1')).toBeDefined());
+    await tokenize();
+    await waitFor(() => expect(host.answerTo(1)).toBeDefined());
 
     const everything = JSON.stringify(host.sent);
     expect(everything).not.toContain(PAN);
@@ -201,14 +183,14 @@ describeIfAvailable('hosted screens over the real Hyperswitch vault', () => {
     );
   });
 
-  it('tokenizes exactly once for one command', async () => {
+  it('tokenizes exactly once for one attempt', async () => {
     const host = mockHost();
     const { apiCalls } = mockNetwork();
 
-    const { typeCard } = mount(host);
+    const { typeCard, tokenize } = mount(host);
     await typeCard();
-    await tokenize(host);
-    await waitFor(() => expect(host.replyTo('c1')).toBeDefined());
+    await tokenize();
+    await waitFor(() => expect(host.answerTo(1)).toBeDefined());
 
     const confirms = apiCalls();
     expect(confirms).toHaveLength(1);
@@ -216,7 +198,7 @@ describeIfAvailable('hosted screens over the real Hyperswitch vault', () => {
     expect(
       String((confirms[0]![1] as { body?: unknown } | undefined)?.body)
     ).toContain(PAN);
-    expect(host.of(FormEvent.CommandResult)).toHaveLength(1);
+    expect(host.of(FormEvent.TokenizeResult)).toHaveLength(1);
   });
 
   it('clears the card when the form screen stops', async () => {
@@ -232,7 +214,7 @@ describeIfAvailable('hosted screens over the real Hyperswitch vault', () => {
       form.unmount();
     });
 
-    expect(getForm(FORM_ID)).toBeUndefined();
+    expect(getForm(FORM_TAG)).toBeUndefined();
     expect(views.cardNumber.queryByTestId(INPUT.cardNumber!)).toBeNull();
     expect(views.cardCvc.queryByTestId(INPUT.cardCvc!)).toBeNull();
   });

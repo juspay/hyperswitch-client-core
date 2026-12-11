@@ -21,7 +21,7 @@ import {
   SURFACE_TYPE_FORM,
 } from '../protocol';
 
-const FORM_ID = 'form-boundary';
+const FORM_TAG = 3;
 /* What a broken render could quote; it must not reach the host. */
 const SECRET = '4242424242424242';
 
@@ -47,7 +47,6 @@ function bridgeLog() {
       void events.push({ kind: 'field', rootTag, event, payload }),
     emitForm: (rootTag, event, payload) =>
       void events.push({ kind: 'form', rootTag, event, payload }),
-    onCommand: () => () => {},
   };
   return { bridge, events };
 }
@@ -55,7 +54,6 @@ function bridgeLog() {
 const formProps = {
   type: SURFACE_TYPE_FORM,
   protocolVersion: PROTOCOL_VERSION,
-  formId: FORM_ID,
   hyper: { publishableKey: 'pk_snd_1' },
   vaultDetails: { vaultType: 'vgs', vaultData: {} },
 };
@@ -72,13 +70,13 @@ describe('a Payment Methods root that fails to render', () => {
     cleanups.push(registerAdapter(adapter));
     const { bridge, events } = bridgeLog();
 
-    render(<FormRoot props={formProps} rootTag={3} bridge={bridge} />);
+    render(<FormRoot props={formProps} rootTag={FORM_TAG} bridge={bridge} />);
     const field = render(
       <FieldRoot
         props={{
           type: SURFACE_TYPE_FIELD,
           protocolVersion: PROTOCOL_VERSION,
-          formId: FORM_ID,
+          formTag: FORM_TAG,
           elementType: 'cardNumber',
         }}
         rootTag={9}
@@ -111,12 +109,12 @@ describe('a Payment Methods root that fails to render', () => {
     cleanups.push(registerAdapter(adapter));
     const { bridge, events } = bridgeLog();
 
-    render(<FormRoot props={formProps} rootTag={3} bridge={bridge} />);
+    render(<FormRoot props={formProps} rootTag={FORM_TAG} bridge={bridge} />);
 
     await waitFor(() =>
       expect(events).toContainEqual({
         kind: 'form',
-        rootTag: 3,
+        rootTag: FORM_TAG,
         event: FormEvent.Error,
         payload: { message: 'The card form could not be shown.' },
       })
@@ -146,13 +144,13 @@ describe('a Payment Methods root that fails to render', () => {
     cleanups.push(registerAdapter(createMockAdapter({ vaultType: 'vgs' })));
     const { bridge, events } = bridgeLog();
 
-    render(<FormRoot props={formProps} rootTag={3} bridge={bridge} />);
+    render(<FormRoot props={formProps} rootTag={FORM_TAG} bridge={bridge} />);
     render(
       <FieldRoot
         props={{
           type: SURFACE_TYPE_FIELD,
           protocolVersion: PROTOCOL_VERSION,
-          formId: FORM_ID,
+          formTag: FORM_TAG,
           elementType: 'cardNumber',
         }}
         rootTag={9}

@@ -29,7 +29,6 @@ describe('what the native SDKs send', () => {
     const read = readFormDescriptor({
       type: 'paymentMethodsForm',
       protocolVersion: PROTOCOL_VERSION,
-      formId: 'f1',
       hyper: { publishableKey: 'pk_snd_1' },
       vaultDetails: {
         vaultType: 'hyperswitch',
@@ -87,7 +86,7 @@ describe('what the native SDKs send', () => {
     const read = readFieldDescriptor({
       type: 'paymentMethodsField',
       protocolVersion: PROTOCOL_VERSION,
-      formId: 'f1',
+      formTag: 5,
       elementType: 'cardCvc',
       placeholder: 'CVC',
       cvcIcon: 'default',
@@ -101,5 +100,27 @@ describe('what the native SDKs send', () => {
       styles: { input: { fontSize: 16 } },
     });
     expect(read.ok).toBe(true);
+  });
+
+  it('reads what a host asks of a form and of a field, beside their props', () => {
+    expect(
+      readFormDescriptor({
+        type: 'paymentMethodsForm',
+        protocolVersion: PROTOCOL_VERSION,
+        hyper: { publishableKey: 'pk_snd_1' },
+        sdkAuthorization: 'a1',
+        tokenize: { attempt: 1, providerData: { routeId: 'r1' } },
+      }).ok
+    ).toBe(true);
+    expect(
+      readFieldDescriptor({
+        type: 'paymentMethodsField',
+        protocolVersion: PROTOCOL_VERSION,
+        formTag: 5,
+        elementType: 'cardCvc',
+        focus: { attempt: 1 },
+        clear: { attempt: 2 },
+      }).ok
+    ).toBe(true);
   });
 });

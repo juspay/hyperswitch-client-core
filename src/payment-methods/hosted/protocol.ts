@@ -5,17 +5,19 @@ import type {
   ErrorDisplay,
   FieldOptions,
   FieldStyles,
-  FormId,
   LabelBehavior,
   TokenizeResult,
   VaultDetails,
 } from '../core/types';
 import type { HyperswitchConfiguration } from '../session/config';
 
-/* The contract between this bundle and whatever hosts it (the native SDKs, or
-   the React Native package's native glue). The host keeps its own copy of these
-   shapes; protocolVersion is how the two sides notice they have drifted. */
-export const PROTOCOL_VERSION = 1;
+/* The contract between this bundle and the native SDK that hosts it;
+   protocolVersion is how the two sides notice they have drifted.
+
+   Every form and every field is a React root of its own, named only by its root
+   tag. The host asks for something by changing a root's props, with a new
+   attempt number for each request. */
+export const PROTOCOL_VERSION = 2;
 
 export const NATIVE_MODULE = 'HyperPaymentMethodsModule';
 
@@ -35,9 +37,19 @@ export const ELEMENT_TYPES: readonly ElementType[] = [
   'cardholderName',
 ];
 
+/* A request in a root's props. The same attempt again is the same request. */
+export interface Request {
+  attempt: number;
+}
+
+/* What the host may ask of a form, and of a field. */
+export const FORM_REQUESTS = ['tokenize'] as const;
+export const FIELD_REQUESTS = ['focus', 'blur', 'clear'] as const;
+
+export type FieldRequestName = (typeof FIELD_REQUESTS)[number];
+
 interface DescriptorBase {
   protocolVersion: number;
-  formId: FormId;
 }
 
 export interface FormDescriptor extends DescriptorBase {
@@ -48,10 +60,16 @@ export interface FormDescriptor extends DescriptorBase {
   appearance?: Appearance;
   locale?: string;
   readyTimeoutMs?: number;
+  /* Answered by PM_TOKENIZE_RESULT, which names the attempt. */
+  tokenize?: Request & { providerData?: unknown };
 }
 
-export interface FieldDescriptor extends DescriptorBase {
+/* The host changes a running field's options by sending its props again. */
+export interface FieldDescriptor
+  extends DescriptorBase, Partial<Record<FieldRequestName, Request>> {
   type: typeof SURFACE_TYPE_FIELD;
+  /* The root tag of the field's form. */
+  formTag: number;
   elementType: ElementType;
   placeholder?: string;
   label?: string;
@@ -77,43 +95,13 @@ export const FormEvent = {
   Ready: 'PM_FORM_READY',
   Change: 'PM_FORM_CHANGE',
   Error: 'PM_FORM_ERROR',
-  CommandResult: 'PM_COMMAND_RESULT',
+  TokenizeResult: 'PM_TOKENIZE_RESULT',
 } as const;
 
 export type FieldEventName = (typeof FieldEvent)[keyof typeof FieldEvent];
 export type FormEventName = (typeof FormEvent)[keyof typeof FormEvent];
 
-export type FieldCommandName = 'focus' | 'blur' | 'clear';
-
-/* What a host may change on a field after it has started: the field descriptor's
-   own options. Sent as a command, never as new screen props, because React
-   Native logs every screen-props update, release builds included, and savedCard
-   carries the saved card's payment_method_token. */
-export type FieldUpdate = Partial<
-  Omit<FieldDescriptor, 'type' | 'protocolVersion' | 'formId' | 'elementType'>
->;
-
-/* rootTag is the form screen's. Every answer goes back to it, so the host finds
-   the form the way it finds any surface's owner and keeps no table of forms. */
-interface CommandBase {
-  rootTag: number;
-  formId: FormId;
-  commandId: string;
-}
-
-export type SurfaceCommand =
-  | (CommandBase & { name: 'tokenize'; providerData?: unknown })
-  | (CommandBase & { name: FieldCommandName; elementType: ElementType })
-  | (CommandBase & {
-      name: 'update';
-      elementType: ElementType;
-      options: FieldUpdate;
-    });
-
-export interface CommandResultPayload {
-  commandId: string;
-  name: SurfaceCommand['name'];
-  ok: boolean;
-  result?: TokenizeResult;
-  message?: string;
+export interface TokenizeResultPayload {
+  attempt: number;
+  result: TokenizeResult;
 }
