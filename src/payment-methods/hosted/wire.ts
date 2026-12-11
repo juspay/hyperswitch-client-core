@@ -57,13 +57,7 @@ export const WIRE_SHAPES: Record<FieldEventName | FormEventName, Shape> = {
   /* result is the provider's own tokenize answer: tokens and a card summary.
      Its shape differs per provider, so it passes whole, exactly as the
      in-process library hands it to merchant code today. */
-  [FormEvent.CommandResult]: {
-    commandId: true,
-    name: true,
-    ok: true,
-    message: true,
-    result: true,
-  },
+  [FormEvent.TokenizeResult]: { attempt: true, result: true },
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {

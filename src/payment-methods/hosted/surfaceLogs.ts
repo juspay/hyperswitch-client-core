@@ -1,14 +1,7 @@
-/* React Native writes a surface's props to the device log: in every build when
-   the host sends them again to a running surface (AppRegistry.setSurfaceProps:
-   `Updating props for Surface "…" with {…}`), and in a dev build when the
-   surface starts (`Running "…" with {…}`). A form's props carry its
-   sdkAuthorization, and a field's can carry a saved card's token. In this
-   engine those two lines keep the surface's name and drop its props, as React
-   Native's own release line for a start does.
-
-   The native SDKs never send props again (a field's options change by command),
-   so this holds if one ever does, or if React Native starts to. This engine is
-   the SDK's own: its console is never the merchant's. */
+/* React Native logs a surface's props when the host sends them again to a
+   running surface (every build) and when a surface starts (dev builds). A
+   form's props carry its sdkAuthorization and a field's can carry a saved
+   card's token, so those two lines keep the surface's name and drop its props. */
 
 const SURFACE_PROPS_LOG =
   /^(Running|Updating props for Surface) ("[^"]*") with /;

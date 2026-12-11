@@ -10,7 +10,7 @@ import type { ForwardRefExoticComponent, RefAttributes } from 'react';
 import { View } from 'react-native';
 import type { LayoutChangeEvent } from 'react-native';
 
-import type { ElementType, FieldHandle } from '../core/types';
+import type { CardFormInstance, ElementType, FieldHandle } from '../core/types';
 import {
   CardCVCField,
   CardExpiryField,
@@ -21,13 +21,13 @@ import type { CardCVCFieldProps } from '../fields';
 import { hostBridge } from './bridge';
 import type { HostBridge } from './bridge';
 import {
-  applyFieldUpdate,
+  attemptOf,
   descriptorKey,
   readFieldDescriptor,
+  withoutRequests,
 } from './descriptor';
-import { attachField, fieldChanged, getForm, subscribeForms } from './forms';
-import { FieldEvent } from './protocol';
-import type { FieldUpdate } from './protocol';
+import { fieldChanged, getForm, subscribeForms } from './forms';
+import { FIELD_REQUESTS, FieldEvent } from './protocol';
 
 export interface FieldSurfaceProps {
   props?: unknown;
@@ -53,9 +53,12 @@ export function FieldSurface({
   rootTag,
   bridge = hostBridge,
 }: FieldSurfaceProps) {
-  const key = descriptorKey(props);
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- key is props by value
-  const parsed = useMemo(() => readFieldDescriptor(props), [key]);
+  /* The host sends the props again to change the field's options, or to ask
+     something of it. A request is read apart from the options. */
+  const options = withoutRequests(props, FIELD_REQUESTS);
+  const key = descriptorKey(options);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- key is the field's options by value
+  const parsed = useMemo(() => readFieldDescriptor(options), [key]);
 
   const emit = useCallback(
     (event: Parameters<HostBridge['emitField']>[1], payload: object) =>
@@ -63,57 +66,42 @@ export function FieldSurface({
     [bridge, rootTag]
   );
 
-  const invalid = parsed.ok ? null : parsed.message;
+  /* What the field shows. While its form tokenizes it keeps showing what the
+     request was made for; props sent meanwhile are shown once it has finished. */
+  const [shown, setShown] = useState(parsed);
+  const formTag = shown.ok ? shown.descriptor.formTag : undefined;
+
+  /* Until the form screen has opened the form there is nothing to bind to. */
+  const form = useSyncExternalStore(subscribeForms, () =>
+    formTag === undefined ? undefined : getForm(formTag)
+  );
+  const instance = form?.instance;
+  if (shown !== parsed && !form?.tokenizing) setShown(parsed);
+
+  const invalid = shown.ok ? null : shown.message;
   useEffect(() => {
     if (invalid !== null) emit(FieldEvent.Error, { message: invalid });
   }, [invalid, emit]);
 
-  const formId = parsed.ok ? parsed.descriptor.formId : undefined;
-  const elementType = parsed.ok ? parsed.descriptor.elementType : undefined;
-
-  /* Until the form screen has opened the form there is nothing to bind to;
-     the field draws once it appears, in whichever order the host started them. */
-  const form = useSyncExternalStore(subscribeForms, () =>
-    formId === undefined ? undefined : getForm(formId)
-  );
-  const instance = form?.instance;
-
   const handle = useRef<FieldHandle | null>(null);
 
-  /* Options the host changed after the field started. They arrive as a command,
-     not as new props: React Native logs every props update, release builds
-     included, and these can carry a saved card's token. */
-  const [updates, setUpdates] = useState<FieldUpdate>({});
-  useEffect(() => setUpdates({}), [key]);
+  /* The form whose field has said it is ready: only then can it be focused, blurred or cleared. */
+  const [readyIn, setReadyIn] = useState<CardFormInstance>();
+  const ready = instance !== undefined && readyIn === instance;
 
-  /* Who waits for an update to be on screen (a tokenize sent after it does).
-     This effect runs after the render that shows the update, and after every
-     effect of the field below it, since React runs a child's effects before
-     its parent's: the vault takes a saved card into its form in one. */
-  const applied = useRef<Array<() => void>>([]);
+  /* The requests the field has not run yet, in the order asked. */
+  const focus = attemptOf(props, 'focus');
+  const blur = attemptOf(props, 'blur');
+  const clear = attemptOf(props, 'clear');
+  const ran = useRef(0);
   useEffect(() => {
-    applied.current.splice(0).forEach((resolve) => resolve());
-  }, [updates]);
-  useEffect(() => {
-    const waiting = applied;
-    return () => waiting.current.splice(0).forEach((resolve) => resolve());
-  }, []);
-  useEffect(() => {
-    if (!instance || formId === undefined || elementType === undefined) {
-      return undefined;
-    }
-    return attachField(
-      formId,
-      elementType,
-      () => handle.current,
-      (update) =>
-        new Promise<void>((resolve) => {
-          applied.current.push(resolve);
-          /* Always a new object, so the field renders and the effect above runs. */
-          setUpdates((current) => ({ ...applyFieldUpdate(current, update) }));
-        })
-    );
-  }, [instance, formId, elementType]);
+    if (!ready) return;
+    const asked = { focus, blur, clear };
+    FIELD_REQUESTS.filter((request) => asked[request] > ran.current)
+      .sort((a, b) => asked[a] - asked[b])
+      .forEach((request) => handle.current?.[request]());
+    ran.current = Math.max(ran.current, focus, blur, clear);
+  }, [ready, focus, blur, clear]);
 
   const lastHeight = useRef(-1);
   const onLayout = useCallback(
@@ -127,32 +115,42 @@ export function FieldSurface({
     [emit]
   );
 
-  if (!parsed.ok || !instance) return null;
+  /* A field that stops drawing takes no room: its view is told so. */
+  const drawn = shown.ok && instance !== undefined;
+  useEffect(() => {
+    if (drawn || lastHeight.current <= 0) return;
+    lastHeight.current = 0;
+    emit(FieldEvent.Layout, { width: 0, height: 0 });
+  }, [drawn, emit]);
+
+  if (!shown.ok || !instance) return null;
 
   const {
-    formId: ownFormId,
+    formTag: ownFormTag,
     elementType: ownElementType,
     ...withEnvelope
-  } = parsed.descriptor;
+  } = shown.descriptor;
   /* The descriptor's envelope (its type and protocol version) is not an option of the field. */
-  const initial: Partial<typeof withEnvelope> = { ...withEnvelope };
-  delete initial.type;
-  delete initial.protocolVersion;
-  const options = applyFieldUpdate(initial, updates);
+  const fieldOptions: Partial<typeof withEnvelope> = { ...withEnvelope };
+  delete fieldOptions.type;
+  delete fieldOptions.protocolVersion;
   const Field = FIELD[ownElementType];
 
   return (
     <View onLayout={onLayout}>
       <Field
-        {...options}
+        {...fieldOptions}
         ref={handle}
         form={instance}
-        onReady={(event) => emit(FieldEvent.Ready, event)}
+        onReady={(event) => {
+          setReadyIn(instance);
+          emit(FieldEvent.Ready, event);
+        }}
         onFocus={(event) => emit(FieldEvent.Focus, event)}
         onBlur={(event) => emit(FieldEvent.Blur, event)}
         onChange={(change) => {
           emit(FieldEvent.Change, change);
-          fieldChanged(ownFormId, bridge);
+          fieldChanged(ownFormTag, bridge);
         }}
       />
     </View>

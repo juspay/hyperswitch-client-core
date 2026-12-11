@@ -6,10 +6,8 @@ import type { ProviderAdapter } from '../../core/ProviderAdapter';
 import { errorResult } from '../../core/results';
 import type { TokenizeResult, VaultType } from '../../core/types';
 import { registerAdapter } from '../../providers/registry';
-import type { HostBridge, RawCommand } from '../bridge';
+import type { HostBridge } from '../bridge';
 import { TOKENIZE_TIMEOUT_MS } from '../../core/formSession';
-import { startCommands } from '../commands';
-import { readFieldUpdate } from '../descriptor';
 import { FieldSurface } from '../FieldSurface';
 import { FormSurface } from '../FormSurface';
 import {
@@ -18,9 +16,8 @@ import {
   SURFACE_TYPE_FIELD,
   SURFACE_TYPE_FORM,
 } from '../protocol';
-import type { CommandResultPayload } from '../protocol';
+import type { TokenizeResultPayload } from '../protocol';
 
-const FORM_ID = 'form-timeout';
 const FORM_TAG = 7;
 const success: TokenizeResult = {
   status: 'success',
@@ -79,65 +76,68 @@ function start({
   cleanups.push(registerAdapter(adapter));
 
   const formEvents: Array<{ event: string; payload: any }> = [];
-  let listener: ((command: RawCommand) => void) | null = null;
   const bridge: HostBridge = {
     emitField: () => {},
     emitForm: (_rootTag, event, payload) =>
       void formEvents.push({ event, payload }),
-    onCommand: (next) => {
-      listener = next;
-      return () => {
-        listener = null;
-      };
-    },
   };
-  cleanups.push(startCommands(bridge));
 
-  render(
+  const formSurface = (attempt?: number) => (
     <FormSurface
       props={{
         type: SURFACE_TYPE_FORM,
         protocolVersion: PROTOCOL_VERSION,
-        formId: FORM_ID,
         hyper: { publishableKey: 'pk_snd_1' },
         vaultDetails: { vaultType, vaultData: {} },
+        ...(attempt === undefined ? {} : { tokenize: { attempt } }),
       }}
       rootTag={FORM_TAG}
       bridge={bridge}
     />
   );
-  render(
+  const fieldSurface = (placeholder?: string) => (
     <FieldSurface
       props={{
         type: SURFACE_TYPE_FIELD,
         protocolVersion: PROTOCOL_VERSION,
-        formId: FORM_ID,
+        formTag: FORM_TAG,
         elementType: 'cardNumber',
+        placeholder,
       }}
       rootTag={41}
       bridge={bridge}
     />
   );
+  const formView = render(formSurface());
+  const fieldView = render(fieldSurface());
+
+  const answers = (attempt: number) =>
+    formEvents.filter(
+      (e) =>
+        e.event === FormEvent.TokenizeResult && e.payload.attempt === attempt
+    );
 
   return {
     vault,
-    send: async (command: Omit<RawCommand, 'rootTag' | 'formId'>) => {
+    /* The host names a new attempt in the form's props. */
+    tokenize: async (attempt: number) => {
+      await act(async () => formView.rerender(formSurface(attempt)));
       await act(async () => {
-        listener?.({ rootTag: FORM_TAG, formId: FORM_ID, ...command });
+        jest.advanceTimersByTime(0);
       });
     },
-    repliesTo: (commandId: string) =>
-      formEvents.filter(
-        (e) =>
-          e.event === FormEvent.CommandResult &&
-          e.payload.commandId === commandId
-      ).length,
-    replyTo: (commandId: string) =>
-      formEvents.find(
-        (e) =>
-          e.event === FormEvent.CommandResult &&
-          e.payload.commandId === commandId
-      )?.payload as CommandResultPayload | undefined,
+    /* The host sends the field's props again. */
+    setPlaceholder: async (placeholder: string) => {
+      await act(async () => fieldView.rerender(fieldSurface(placeholder)));
+    },
+    placeholder: () =>
+      JSON.parse(
+        fieldView.getByTestId('mock-field-cardNumber').props.accessibilityValue
+          .text
+      ).placeholder as string | undefined,
+    answersTo: (attempt: number) => answers(attempt).length,
+    answerTo: (attempt: number) =>
+      answers(attempt)[0]?.payload as TokenizeResultPayload | undefined,
     ready: async () => {
       await act(async () => {
         jest.runOnlyPendingTimers();
@@ -152,19 +152,18 @@ function start({
 }
 
 describe('a Hyperswitch vault tokenize the vault never answers', () => {
-  it('is answered unknown_outcome in time, with the call that joined it', async () => {
+  it('is answered unknown_outcome in time, with the attempt that joined it', async () => {
     const form = start();
     await form.ready();
-    await form.send({ commandId: 't1', name: 'tokenize' });
-    await form.send({ commandId: 't2', name: 'tokenize' });
+    await form.tokenize(1);
+    await form.tokenize(2);
 
     await form.wait(TOKENIZE_TIMEOUT_MS - 1);
-    expect(form.replyTo('t1')).toBeUndefined();
+    expect(form.answerTo(1)).toBeUndefined();
 
     await form.wait(1);
-    for (const id of ['t1', 't2']) {
-      expect(form.replyTo(id)).toMatchObject({
-        ok: true,
+    for (const attempt of [1, 2]) {
+      expect(form.answerTo(attempt)).toMatchObject({
         result: {
           status: 'error',
           error: { code: 'unknown_outcome', type: 'api_error' },
@@ -174,69 +173,60 @@ describe('a Hyperswitch vault tokenize the vault never answers', () => {
     expect(form.vault.requests).toBe(1);
   });
 
-  it('answers a later call in time too, while the vault still gives it its stuck request', async () => {
+  it('answers a later attempt in time too, while the vault still gives it its stuck request', async () => {
     const form = start();
     await form.ready();
-    await form.send({ commandId: 't1', name: 'tokenize' });
+    await form.tokenize(1);
     await form.wait(TOKENIZE_TIMEOUT_MS);
-    expect(form.replyTo('t1')?.result).toMatchObject({
+    expect(form.answerTo(1)?.result).toMatchObject({
       error: { code: 'unknown_outcome' },
     });
 
-    await form.send({ commandId: 't2', name: 'tokenize' });
+    await form.tokenize(2);
     await form.wait(TOKENIZE_TIMEOUT_MS - 1);
-    expect(form.replyTo('t2')).toBeUndefined();
+    expect(form.answerTo(2)).toBeUndefined();
     await form.wait(1);
-    expect(form.replyTo('t2')?.result).toMatchObject({
+    expect(form.answerTo(2)?.result).toMatchObject({
       error: { code: 'unknown_outcome' },
     });
     expect(form.vault.requests).toBe(1);
 
-    await form.send({
-      commandId: 'u1',
-      name: 'update',
-      elementType: 'cardNumber',
-      options: readFieldUpdate({ options: { placeholder: 'Card' } }),
-    });
-    expect(form.replyTo('u1')).toMatchObject({ ok: true });
+    /* Answered, so the form's fields change again. */
+    await form.setPlaceholder('Card');
+    expect(form.placeholder()).toBe('Card');
   });
 
-  it('once the vault ends its request at its own limit, the next tokenize and update run', async () => {
+  it('once the vault ends its request at its own limit, the next tokenize and field change run', async () => {
     const form = start({ vaultLimitMs: VAULT_LIMIT_MS });
     await form.ready();
-    await form.send({ commandId: 't1', name: 'tokenize' });
+    await form.tokenize(1);
     await form.wait(VAULT_LIMIT_MS);
-    expect(form.replyTo('t1')?.result).toMatchObject({
+    expect(form.answerTo(1)?.result).toMatchObject({
       error: {
         code: 'unknown_outcome',
         message: expect.stringMatching(/did not respond in time/),
       },
     });
 
-    await form.send({ commandId: 't2', name: 'tokenize' });
+    await form.tokenize(2);
     expect(form.vault.requests).toBe(2);
-    expect(form.replyTo('t2')?.result).toMatchObject({ status: 'success' });
+    expect(form.answerTo(2)?.result).toMatchObject({ status: 'success' });
 
-    await form.send({
-      commandId: 'u1',
-      name: 'update',
-      elementType: 'cardNumber',
-      options: readFieldUpdate({ options: { placeholder: 'Card' } }),
-    });
-    expect(form.replyTo('u1')).toMatchObject({ ok: true });
+    await form.setPlaceholder('Card');
+    expect(form.placeholder()).toBe('Card');
   });
 
   it('does not answer a tokenize the vault answered a second time when the limit passes', async () => {
     const form = start({ vaultLimitMs: VAULT_LIMIT_MS });
     await form.ready();
-    await form.send({ commandId: 't1', name: 'tokenize' });
+    await form.tokenize(1);
     await form.wait(VAULT_LIMIT_MS);
-    await form.send({ commandId: 't2', name: 'tokenize' });
-    expect(form.replyTo('t2')?.result).toMatchObject({ status: 'success' });
+    await form.tokenize(2);
+    expect(form.answerTo(2)?.result).toMatchObject({ status: 'success' });
 
     await form.wait(TOKENIZE_TIMEOUT_MS);
-    expect(form.repliesTo('t2')).toBe(1);
-    expect(form.replyTo('t2')?.result).toMatchObject({ status: 'success' });
+    expect(form.answersTo(2)).toBe(1);
+    expect(form.answerTo(2)?.result).toMatchObject({ status: 'success' });
   });
 });
 
@@ -245,14 +235,14 @@ describe('another vault, whose SDK may take longer', () => {
     const vaultAnswersMs = TOKENIZE_TIMEOUT_MS + 30_000;
     const form = start({ vaultType: 'vgs', vaultLimitMs: vaultAnswersMs });
     await form.ready();
-    await form.send({ commandId: 't1', name: 'tokenize' });
+    await form.tokenize(1);
 
     await form.wait(TOKENIZE_TIMEOUT_MS);
-    expect(form.replyTo('t1')).toBeUndefined();
+    expect(form.answerTo(1)).toBeUndefined();
 
     await form.wait(vaultAnswersMs - TOKENIZE_TIMEOUT_MS);
-    expect(form.repliesTo('t1')).toBe(1);
-    expect(form.replyTo('t1')?.result).toMatchObject({
+    expect(form.answersTo(1)).toBe(1);
+    expect(form.answerTo(1)?.result).toMatchObject({
       error: { message: expect.stringMatching(/did not respond in time/) },
     });
     expect(form.vault.requests).toBe(1);

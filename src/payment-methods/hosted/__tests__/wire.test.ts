@@ -96,14 +96,12 @@ describe('what may leave the engine', () => {
       card: { last4: '4242', brand: 'visa' },
     };
     expect(
-      toWire(FormEvent.CommandResult, {
-        commandId: 'c1',
-        name: 'tokenize',
-        ok: true,
+      toWire(FormEvent.TokenizeResult, {
+        attempt: 1,
         result,
         debug: { number: PAN },
       })
-    ).toEqual({ commandId: 'c1', name: 'tokenize', ok: true, result });
+    ).toEqual({ attempt: 1, result });
   });
 
   it('sends only what a native map can hold', () => {
@@ -121,8 +119,8 @@ describe('what may leave the engine', () => {
       touched: true,
     });
 
-    const circular: Record<string, unknown> = { commandId: 'c1' };
+    const circular: Record<string, unknown> = { attempt: 1 };
     circular.result = circular;
-    expect(toWire(FormEvent.CommandResult, circular)).toEqual({});
+    expect(toWire(FormEvent.TokenizeResult, circular)).toEqual({});
   });
 });
