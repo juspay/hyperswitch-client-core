@@ -51,21 +51,8 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Checkout Shared Code Repo
-        uses: actions/checkout@v4.4.0
-        with:
-          persist-credentials: false
-          repository: juspay/hyperswitch-sdk-utils
-          ref: main
-          path: shared-code
-
-      - name: Checkout Android Repo
-        uses: actions/checkout@v4.4.0
-        with:
-          persist-credentials: false
-          repository: juspay/hyperswitch-sdk-android
-          ref: main
-          path: android
+      - name: Checkout Shared Code and Android submodules
+        run: git submodule update --init --depth 1 shared-code android
 
       # An exact version, so a newer Node only arrives through a reviewed change. With `22`, every run would take
       # the newest 22.x (the runner's tool cache is removed above).
@@ -90,7 +77,7 @@ jobs:
         run: yarn re:build
 
       # The app runs this branch's JS without Metro. A debug build that cannot reach Metro loads the bundles
-      # packed in android/app/src/main/assets, which come from the android repo and can be older than this
+      # packed in android/hyperswitch-sdk-android/src/main/assets, which come from the android repo and can be older than this
       # branch, so they are rebuilt here. Bundling only reads these URLs (no keys); Sentry stays off because
       # SENTRY_DSN is not set.
       - name: Bundle the JS into the demo app

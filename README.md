@@ -179,15 +179,15 @@ Each SDK has its own entry point and bundle:
 
 Build the ReScript sources with `yarn run re:build` first, then:
 
-| Command                       | Output                                                                        |
-| ----------------------------- | ----------------------------------------------------------------------------- |
-| `yarn run bundle:android`     | `android/app/src/main/assets/hyperswitch.payments.bundle`                     |
-| `yarn run bundle:android:pm`  | `android/app/src/main/assets/hyperswitch.pm.bundle`                           |
-| `yarn run bundle:android:pmm` | `android/app/src/main/assets/hyperswitch.pmm.bundle`                          |
-| `yarn run bundle:ios`         | `ios/hyperswitchSDK/Core/Resources/hyperswitch.payments.bundle`               |
-| `yarn run bundle:ios:pm`      | `ios/hyperswitchSDK/PaymentMethods/Resources/hyperswitch.pm.bundle`           |
-| `yarn run bundle:ios:pmm`     | `ios/hyperswitchSDK/PaymentMethodManagement/Resources/hyperswitch.pmm.bundle` |
-| `yarn run build:web`          | `web/dist/`                                                        |
+| Command                       | Output                                                                                             |
+| ----------------------------- | -------------------------------------------------------------------------------------------------- |
+| `yarn run bundle:android`     | `android/hyperswitch-sdk-android/src/main/assets/hyperswitch.payments.bundle`                      |
+| `yarn run bundle:android:pm`  | `android/hyperswitch-sdk-android-payment-methods/src/main/assets/hyperswitch.pm.bundle`            |
+| `yarn run bundle:android:pmm` | `android/hyperswitch-sdk-android-payment-method-management/src/main/assets/hyperswitch.pmm.bundle` |
+| `yarn run bundle:ios`         | `ios/hyperswitchSDK/Core/Resources/hyperswitch.payments.bundle`                                    |
+| `yarn run bundle:ios:pm`      | `ios/hyperswitchSDK/PaymentMethods/Resources/hyperswitch.pm.bundle`                                |
+| `yarn run bundle:ios:pmm`     | `ios/hyperswitchSDK/PaymentMethodManagement/Resources/hyperswitch.pmm.bundle`                      |
+| `yarn run build:web`          | `web/dist/`                                                                                        |
 
 ## Testing
 
