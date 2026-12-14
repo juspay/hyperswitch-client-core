@@ -2,7 +2,7 @@ let resolvePlaceholder = (
   field: SuperpositionTypes.fieldConfig,
   getLocalized: string => option<string>,
 ) =>
-  switch field.merchantProvidedPlaceholderText {
+  switch field.customPlaceholderText {
   | Some(text) if text !== "" => text
   | _ =>
     switch field.placeholderLocalizationKey {
