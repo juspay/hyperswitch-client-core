@@ -1,0 +1,57 @@
+open ReactNative
+open Style
+
+@react.component
+let make = (~setConfirmButtonData, ~style=empty, ~isActive=false, ~setIsActive: bool => unit) => {
+  let (nativeProp, _) = React.useContext(NativePropContext.nativePropContext)
+  let (clientData, _, _) = React.useContext(AllApiDataContextNew.allApiDataContext)
+
+  let {
+    bgColor,
+    component,
+    borderRadius,
+    borderWidth,
+    shadowConfig,
+  } = ThemebasedStyle.useThemeBasedStyle()
+  let getShadowStyle = ShadowHook.useGetShadowStyle(~shadowConfig, ())
+
+  <UIUtils.RenderIf
+    condition={nativeProp.configuration.paymentMethodLayout.savedMethodCustomization.groupingBehavior.displayInSeparateSection &&
+    !nativeProp.configuration.paymentMethodLayout.savedMethodCustomization.groupingBehavior.displayInSeparateScreen}>
+    {switch clientData {
+    | Some(data) =>
+      <UIUtils.RenderIf condition={data.customer_payment_methods->Array.length > 0}>
+        <Space />
+        <View
+          style={array([
+            bgColor,
+            getShadowStyle,
+            s({
+              borderWidth,
+              borderColor: component.borderColor,
+              borderRadius,
+              paddingHorizontal: 8.->dp,
+            }),
+            style,
+          ])}>
+          <TextWrapper
+            text="Saved"
+            textType=CardTextBold
+            overrideStyle={Some(s({marginTop: 16.->dp, marginBottom: 4.->dp, marginLeft: 12.->dp}))}
+          />
+          <SavedPaymentSheet
+            isScreenFocus=isActive
+            setIsScreenFocus=setIsActive
+            customerPaymentMethods=data.customer_payment_methods
+            setConfirmButtonData
+            merchantName={clientData
+            ->Option.map(data => data.intent_data.merchant_name)
+            ->Option.getOr(nativeProp.configuration.merchantDisplayName)}
+            animated=true
+          />
+        </View>
+      </UIUtils.RenderIf>
+    | None => React.null
+    }}
+  </UIUtils.RenderIf>
+}

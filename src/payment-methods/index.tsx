@@ -82,6 +82,7 @@ export type {
   ProviderAdapter,
   ProviderHostProps,
   ProviderFieldProps,
+  CollectorContext,
 } from './core/ProviderAdapter';
 
 export type { HyperswitchVaultData } from './providers/hyperswitch/types';
@@ -92,3 +93,15 @@ export type {
 } from './providers/skyflow/types';
 export type { BasisTheoryVaultData } from './providers/basisTheory/types';
 export type { EvervaultVaultData } from './providers/evervault/types';
+
+/* For Hyperswitch's own SDKs only (the native Payment Methods SDK), not for apps: see unstable.ts. */
+export {
+  unstable_buildChange,
+  unstable_coreOf,
+  unstable_createFieldOwners,
+  unstable_errorResult,
+  unstable_hyperswitchVaultAdapter,
+  unstable_messageOf,
+  unstable_toVaultAppearance,
+} from './unstable';
+export type { unstable_FieldOwners } from './unstable';

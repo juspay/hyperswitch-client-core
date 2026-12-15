@@ -1,6 +1,6 @@
 {
   "name": "hyperswitch",
-  "version": "1.12.2",
+  "version": "1.14.0",
   "private": true,
   "scripts": {
     "start": "react-native start --reset-cache --client-logs",
@@ -9,16 +9,16 @@
     "e2e:android": "PATH=$PATH:$HOME/.maestro/bin MAESTRO_CLI_NO_ANALYTICS=1 maestro -p android test maestro/ --format html-detailed --output maestro-reports/android.html --test-output-dir maestro-reports/android",
     "re:start": "rescript build -w",
     "re:format": "rescript format -all",
-    "web": "NODE_ENV=development webpack serve --mode=development --config reactNativeWeb/webpack.config.js",
-    "web:demo": "concurrently \"yarn web\" \"yarn server\" \"webpack server --mode=development --config reactNativeWeb/DemoApp/webpack.config.js\" ",
+    "web": "NODE_ENV=development webpack serve --mode=development --config web/webpack.config.js",
+    "web:demo": "concurrently \"yarn web\" \"yarn server\" \"webpack server --mode=development --config web/DemoApp/webpack.config.js\" ",
     "bundle": "bundle install && ios/frameworkgen/build.sh bootstrap",
     "ios": "react-native run-ios --scheme HyperswitchDemo",
     "run:ios": "bundle && react-native run-ios --scheme HyperswitchDemo",
     "android": "react-native run-android --appIdSuffix demoapp --main-activity .demoapp.MainActivity && yarn run adb",
-    "bundle:android": "react-native bundle  --reset-cache --platform android --dev false --entry-file index.js --bundle-output android/app/src/main/assets/hyperswitch.bundle",
-    "bundle:rn:android": "react-native bundle  --reset-cache --platform android --dev false --entry-file index.js --bundle-output ../react-native-hyperswitch/packages/@juspay-tech/react-native-hyperswitch/android/src/main/assets/hyperswitch.bundle",
-    "bundle:ios": "react-native bundle --reset-cache --platform ios --dev false --entry-file index.js --bundle-output ios/hyperswitchSDK/Core/Resources/hyperswitch.bundle",
-    "build:web": "rm -rf reactNativeWeb/dist/ && webpack --mode=production --config reactNativeWeb/webpack.config.js",
+    "bundle:android": "react-native bundle  --reset-cache --platform android --dev false --entry-file index.payments.js --bundle-output android/hyperswitch-sdk-android/src/main/assets/hyperswitch.payments.bundle",
+    "bundle:rn:android": "react-native bundle  --reset-cache --platform android --dev false --entry-file index.payments.js --bundle-output ../react-native-hyperswitch/packages/@juspay-tech/react-native-hyperswitch/android/src/main/assets/hyperswitch.payments.bundle",
+    "bundle:ios": "react-native bundle --reset-cache --platform ios --dev false --entry-file index.payments.js --bundle-output ios/hyperswitchSDK/Core/Resources/hyperswitch.payments.bundle",
+    "build:web": "rm -rf web/dist/ && webpack --mode=production --config web/webpack.config.js",
     "build:lib": "android/build-lib.sh",
     "clean": "rm -rf node_modules && rm -rf package-lock.json && rm -rf yarn.lock && yarn run clean:gradle && yarn run clean:pod",
     "re:build": "rescript",
@@ -32,20 +32,20 @@
     "clean:pod:cache": "pod cache clean --all",
     "lint": "eslint .",
     "test": "jest",
-    "typecheck:payment-methods": "tsc --noEmit -p src/payment-methods/tsconfig.json",
+    "typecheck:pm": "tsc --noEmit -p src/payment-methods/tsconfig.json",
     "prepare": "husky",
     "postinstall": "patch-package",
     "lint:secrets": "gitleaks detect --source . --no-banner --verbose",
-    "bundle:ios:pmm": "react-native bundle --reset-cache --platform ios --dev false --entry-file index.payment-method-management.js --bundle-output ios/hyperswitchSDK/PaymentMethodManagement/Resources/hyperswitch-payment-method-management.bundle",
-    "bundle:android:pmm": "react-native bundle --reset-cache --platform android --dev false --entry-file index.payment-method-management.js --bundle-output android/app/src/main/assets/hyperswitch-payment-method-management.bundle",
-    "bundle:ios:payment-methods": "react-native bundle --reset-cache --platform ios --dev false --entry-file index.payment-methods.js --bundle-output ios/hyperswitchSDK/PaymentMethods/Resources/hyperswitch-payment-methods.bundle",
-    "bundle:android:payment-methods": "react-native bundle --reset-cache --platform android --dev false --entry-file index.payment-methods.js --bundle-output android/app/src/main/assets/hyperswitch-payment-methods.bundle"
+    "bundle:ios:pmm": "react-native bundle --reset-cache --platform ios --dev false --entry-file index.pmm.js --bundle-output ios/hyperswitchSDK/PaymentMethodManagement/Resources/hyperswitch.pmm.bundle",
+    "bundle:android:pmm": "react-native bundle --reset-cache --platform android --dev false --entry-file index.pmm.js --bundle-output android/hyperswitch-sdk-android-payment-method-management/src/main/assets/hyperswitch.pmm.bundle",
+    "bundle:ios:pm": "react-native bundle --reset-cache --platform ios --dev false --entry-file index.pm.js --bundle-output ios/hyperswitchSDK/PaymentMethods/Resources/hyperswitch.pm.bundle",
+    "bundle:android:pm": "react-native bundle --reset-cache --platform android --dev false --entry-file index.pm.js --bundle-output android/hyperswitch-sdk-android-payment-methods/src/main/assets/hyperswitch.pm.bundle"
   },
   "dependencies": {
     "@juspay-tech/react-native-hyperswitch-netcetera-3ds": "^0.3.1",
     "@juspay-tech/react-native-hyperswitch-paypal": "^1.1.1",
     "@juspay-tech/react-native-hyperswitch-scancard": "^0.3.1",
-    "@juspay-tech/react-native-hyperswitch-vault": "1.0.1",
+    "@juspay-tech/react-native-hyperswitch-vault": "1.0.6",
     "@sentry/react-native": "^8.18.0",
     "@vgs/collect-react-native": "^1.2.0",
     "base-64": "^1.0.0",
@@ -79,9 +79,9 @@
     "@commitlint/config-conventional": "^17.0.3",
     "@glennsl/rescript-fetch": "0.2.3",
     "@pmmmwh/react-refresh-webpack-plugin": "^0.5.15",
-    "@react-native-community/cli": "20.1.0",
-    "@react-native-community/cli-platform-android": "20.1.0",
-    "@react-native-community/cli-platform-ios": "20.1.0",
+    "@react-native-community/cli": "20.2.0",
+    "@react-native-community/cli-platform-android": "20.2.0",
+    "@react-native-community/cli-platform-ios": "20.2.0",
     "@react-native/babel-preset": "0.86.0",
     "@react-native/eslint-config": "0.86.0",
     "@react-native/jest-preset": "0.86.0",
@@ -89,10 +89,7 @@
     "@react-native/typescript-config": "0.86.0",
     "@rescript/core": "^1.6.1",
     "@rescript/react": "^0.13.1",
-    "@semantic-release/changelog": "^6.0.3",
     "@semantic-release/commit-analyzer": "^13.0.1",
-    "@semantic-release/git": "^10.0.1",
-    "@semantic-release/npm": "^12.0.2",
     "@semantic-release/release-notes-generator": "^14.0.3",
     "@svgr/webpack": "^6.5.1",
     "@swc/core": "^1.7.23",
@@ -113,11 +110,11 @@
     "dotenv": "^10.0.0",
     "esbuild": "^0.28.1",
     "eslint": "^8.19.0",
-    "express": "^4.18.2",
+    "express": "^4.22.3",
     "html-webpack-plugin": "^5.6.0",
     "husky": "^9.0.11",
     "jest": "^29.6.3",
-    "patch-package": "^6.5.1",
+    "patch-package": "^8.0.1",
     "prettier": "2.8.8",
     "react": "19.2.3",
     "react-content-loader": "^6.2.1",
@@ -129,7 +126,7 @@
     "react-test-renderer": "19.2.3",
     "rescript": "^11.1.4",
     "rescript-react-native": "^0.77.3",
-    "semantic-release": "^24.2.7",
+    "semantic-release": "^25.0.9",
     "string-replace-loader": "^3.2.0",
     "supports-color": "^9.4.0",
     "swc-loader": "^0.2.3",
@@ -140,7 +137,7 @@
     "use-latest-callback": "^0.3.1",
     "webpack": "^5.104.1",
     "webpack-cli": "^5.1.4",
-    "webpack-dev-server": "^5.2.4"
+    "webpack-dev-server": "^5.2.7"
   },
   "jest": {
     "preset": "react-native",
@@ -164,6 +161,9 @@
     "setupFiles": [
       "@react-native/jest-preset/jest/setup.js",
       "<rootDir>/jest.setup.js"
+    ],
+    "setupFilesAfterEnv": [
+      "<rootDir>/src/payment-methods/__fixtures__/jestSetup.ts"
     ]
   },
   "config": {
@@ -248,11 +248,25 @@
           ]
         }
       ],
-      "@semantic-release/release-notes-generator",
-      "@semantic-release/npm",
-      "@semantic-release/changelog",
-      "@semantic-release/git"
+      "@semantic-release/release-notes-generator"
     ]
+  },
+  "resolutions": {
+    "@npmcli/map-workspaces/glob": "^14.0.2",
+    "@npmcli/package-json/glob": "^14.0.2",
+    "cacache/glob": "^14.0.2",
+    "npm/glob": "^14.0.2",
+    "@npmcli/arborist/minimatch": "^11.0.1",
+    "@npmcli/map-workspaces/minimatch": "^11.0.1",
+    "@tufjs/models/minimatch": "^11.0.1",
+    "@typescript-eslint/typescript-estree/minimatch": "^11.0.1",
+    "ignore-walk/minimatch": "^11.0.1",
+    "libnpmdiff/minimatch": "^11.0.1",
+    "npm/minimatch": "^11.0.1",
+    "sockjs/websocket-driver": "^0.8.3",
+    "sockjs/uuid": "^11.1.1",
+    "tar": "8.0.2",
+    "image-size": "2.0.3"
   },
   "engines": {
     "node": "^22.23.4 || ^24.22.1 || >=26.12.1"

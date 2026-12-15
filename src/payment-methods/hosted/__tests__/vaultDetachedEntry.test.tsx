@@ -3,9 +3,13 @@ import { render, waitFor, act } from '@testing-library/react-native';
 
 import { mockFetch } from '../../__fixtures__/mockFetch';
 
-/* The Hyperswitch vault itself, not a mock: this is the entry the hosted
-   adapter stands on, so what it promises is pinned here. A vault release that
-   predates its ./detached entry skips these; it cannot pass or fail them. */
+/* The Hyperswitch vault itself, not a mock: createDetachedCardForm from the
+   package root is what the hosted adapter stands on, so what it promises is
+   pinned here. A vault release that predates it skips these (the adapter's own
+   import is tested with a stand-in in hyperswitchDetachedImport.test.tsx).
+   This engine is an SDK engine, as every client-core entry point declares, so
+   the vault renders its plain fields here. */
+(globalThis as any).__HYPERSWITCH_SDK_ENGINE__ = true;
 type DetachedEntry = {
   createDetachedCardForm: (config?: Record<string, unknown>) => any;
   CardNumberField: any;
@@ -13,19 +17,29 @@ type DetachedEntry = {
   CardCVCField: any;
 };
 
-let vault: DetachedEntry | null = null;
-try {
-  vault = require('@juspay-tech/react-native-hyperswitch-vault/detached');
-} catch {
-  vault = null;
-}
-const root = require('@juspay-tech/react-native-hyperswitch-vault') as Record<
-  string,
-  unknown
->;
+/* Nothing, where the vault is not installed or cannot load (it is an optional peer of the
+   payment-methods package): these are then skipped, as for a vault that predates the entry. */
+const root = ((): Record<string, unknown> | null => {
+  try {
+    return require('@juspay-tech/react-native-hyperswitch-vault') as Record<
+      string,
+      unknown
+    >;
+  } catch {
+    return null;
+  }
+})();
+const vault: DetachedEntry | null =
+  typeof root?.createDetachedCardForm === 'function'
+    ? (root as unknown as DetachedEntry)
+    : null;
 
-const { createDetachedCardForm, CardNumberField, CardExpiryField, CardCVCField } =
-  vault ?? ({} as DetachedEntry);
+const {
+  createDetachedCardForm,
+  CardNumberField,
+  CardExpiryField,
+  CardCVCField,
+} = vault ?? ({} as DetachedEntry);
 
 const describeIfAvailable = vault ? describe : describe.skip;
 
@@ -74,7 +88,11 @@ function mountForm(config: Record<string, unknown> = {}) {
   /* Not fireEvent: the testing library only treats the most recent render() as
      mounted and silently ignores events for any earlier root. Separate roots
      are the whole point here, so the input's own handler is called instead. */
-  const enter = (view: ReturnType<typeof render>, testID: string, text: string) =>
+  const enter = (
+    view: ReturnType<typeof render>,
+    testID: string,
+    text: string
+  ) =>
     act(async () => {
       view.getByTestId(testID).props.onChangeText(text);
     });
@@ -88,11 +106,11 @@ function mountForm(config: Record<string, unknown> = {}) {
   return { form, host, number, expiry, cvc, changes, type };
 }
 
-describeIfAvailable('vault ./detached', () => {
+describeIfAvailable('vault createDetachedCardForm (package root)', () => {
   it('shares its fields with the package root, so there is one context', () => {
-    expect(CardNumberField).toBe(root.CardNumberField);
-    expect(CardCVCField).toBe(root.CardCVCField);
-    expect(createDetachedCardForm).toBe(root.createDetachedCardForm);
+    expect(CardNumberField).toBe(root?.CardNumberField);
+    expect(CardCVCField).toBe(root?.CardCVCField);
+    expect(createDetachedCardForm).toBe(root?.createDetachedCardForm);
   });
 
   it('makes fields in separate roots one form', async () => {
@@ -120,6 +138,7 @@ describeIfAvailable('vault ./detached', () => {
       'on',
       'reset',
       'tokenize',
+      'update',
     ]);
     expect(JSON.stringify(form.getState())).not.toContain(PAN);
     expect(JSON.stringify(changes)).not.toContain(PAN);
@@ -140,7 +159,9 @@ describeIfAvailable('vault ./detached', () => {
     expect(String(confirms[0]![0])).toMatch(
       /\/payment-method-sessions\/0a_pms_0192\/confirm$/
     );
-    const body = String((confirms[0]![1] as { body?: unknown } | undefined)?.body);
+    const body = String(
+      (confirms[0]![1] as { body?: unknown } | undefined)?.body
+    );
     expect(body).toContain(PAN);
   });
 
@@ -148,9 +169,9 @@ describeIfAvailable('vault ./detached', () => {
     const { host, number, changes, type } = mountForm();
     await type();
     await waitFor(() => expect(changes.at(-1)?.complete).toBe(true));
-    expect(
-      number.getByTestId('CardNumberInputTestId').props.value
-    ).not.toBe('');
+    expect(number.getByTestId('CardNumberInputTestId').props.value).not.toBe(
+      ''
+    );
 
     await act(async () => {
       host.unmount();

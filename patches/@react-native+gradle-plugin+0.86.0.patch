@@ -135,6 +135,35 @@ index e7859ff..33600f1 100644
        onVariants(selector().all()) { variant ->
          variant.sources.java?.addStaticSourceDirectory(
              generatedAutolinkingJavaDir.get().asFile.absolutePath
+diff --git a/node_modules/@react-native/gradle-plugin/react-native-gradle-plugin/src/main/kotlin/com/facebook/react/ReactRootProjectPlugin.kt b/node_modules/@react-native/gradle-plugin/react-native-gradle-plugin/src/main/kotlin/com/facebook/react/ReactRootProjectPlugin.kt
+index 0000000..0000000 100644
+--- a/node_modules/@react-native/gradle-plugin/react-native-gradle-plugin/src/main/kotlin/com/facebook/react/ReactRootProjectPlugin.kt
++++ b/node_modules/@react-native/gradle-plugin/react-native-gradle-plugin/src/main/kotlin/com/facebook/react/ReactRootProjectPlugin.kt
+@@ -21,12 +21,13 @@
+ class ReactRootProjectPlugin : Plugin<Project> {
+   override fun apply(project: Project) {
+     checkLegacyArchProperty(project)
++    val appModulePath = project.findProperty("react.internal.appModulePath") as? String ?: ":app"
+     project.subprojects { subproject ->
+       // As the :app project (i.e. ReactPlugin) configures both namespaces and JVM toolchains
+       // for libraries, its evaluation must happen before the libraries' evaluation.
+       // Eventually the configuration of namespace/JVM toolchain can be moved inside this plugin.
+-      if (subproject.path != ":app") {
+-        subproject.evaluationDependsOn(":app")
++      if (subproject.path != appModulePath) {
++        subproject.evaluationDependsOn(appModulePath)
+       }
+       // We set the New Architecture properties to true for all subprojects. So that
+       // libraries don't need to be modified and can keep on using the isNewArchEnabled()
+@@ -44,7 +45,7 @@
+     // tasks. This is necessary in order to have all the codegen generated code before the CMake
+     // configuration build kicks in.
+     project.gradle.projectsEvaluated {
+-      val appProject = project.rootProject.subprojects.find { it.name == "app" }
++      val appProject = project.rootProject.findProject(appModulePath)
+       val appPreBuild = appProject?.tasks?.findByName("preBuild")
+       if (appPreBuild != null) {
+         // Find all other subprojects' preBuild tasks
 diff --git a/node_modules/@react-native/gradle-plugin/react-native-gradle-plugin/src/main/kotlin/com/facebook/react/tasks/GeneratePackageListTask.kt b/node_modules/@react-native/gradle-plugin/react-native-gradle-plugin/src/main/kotlin/com/facebook/react/tasks/GeneratePackageListTask.kt
 index 1156bc2..4d09c01 100644
 --- a/node_modules/@react-native/gradle-plugin/react-native-gradle-plugin/src/main/kotlin/com/facebook/react/tasks/GeneratePackageListTask.kt

@@ -197,6 +197,7 @@ describe('CardForm', () => {
       vaultType: 'evervault',
       cardDetails: {
         bin: '424242',
+        extendedBin: '42424242',
         last4: '4242',
         brand: 'Visa',
         expiryMonth: '12',
@@ -220,6 +221,7 @@ describe('CardForm', () => {
 
     expect(result?.status === 'success' && result.card).toEqual({
       bin: '424242',
+      extendedBin: '42424242',
       last4: '4242',
       brand: 'Visa',
       expiryMonth: '12',

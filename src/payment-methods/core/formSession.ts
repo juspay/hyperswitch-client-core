@@ -3,7 +3,20 @@ import type { ProviderAdapter } from './ProviderAdapter';
 import { errorResult, messageOf } from './results';
 import type { FormStatus, TokenizeResult } from './types';
 
-const DEFAULT_READY_TIMEOUT_MS = 10_000;
+export const DEFAULT_READY_TIMEOUT_MS = 10_000;
+
+/* How long a Hyperswitch vault tokenize may take before it is answered. One
+   that never settled would hold its caller for good, and every call that joins
+   it (the native Payment Methods SDK's commands join a call under way). Past it
+   the call is answered unknown_outcome, since the request may still have
+   reached the vault. This is the backstop: the vault's request may still be
+   running then, and the Hyperswitch vault gives a call made meanwhile that same
+   request. It ends its request sooner, at its own time limit, and a call after
+   that starts a new one.
+   Only the Hyperswitch vault gets this limit. Another vault's SDK (VGS,
+   Skyflow, Basis Theory, Evervault) may take longer, so its tokenize is left
+   to answer in its own time. */
+export const TOKENIZE_TIMEOUT_MS = 60_000;
 
 export interface CreateFormSessionOptions {
   readyTimeoutMs?: number;
@@ -74,13 +87,33 @@ export function createFormSession(
     }
 
     status = 'tokenizing';
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late =
+      vaultType === 'hyperswitch'
+        ? new Promise<TokenizeResult>((resolve) => {
+            timer = setTimeout(
+              () =>
+                resolve(
+                  errorResult(
+                    vaultType,
+                    'unknown_outcome',
+                    'The vault did not answer in time. The card may or may not have been saved.'
+                  )
+                ),
+              TOKENIZE_TIMEOUT_MS
+            );
+          })
+        : undefined;
     try {
-      const result = await adapter.tokenize(collector, providerData);
+      const request = adapter.tokenize(collector, providerData);
+      const result = await (late ? Promise.race([request, late]) : request);
       status = 'ready';
       return result;
     } catch (error) {
       status = 'ready';
       return errorResult(vaultType, 'tokenization_failed', messageOf(error));
+    } finally {
+      clearTimeout(timer);
     }
   }
 

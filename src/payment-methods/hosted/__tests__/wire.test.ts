@@ -63,6 +63,22 @@ describe('what may leave the engine', () => {
     expect(JSON.stringify(sent)).not.toContain(PAN);
   });
 
+  it('allows only the names a rule lists, not the ones every object inherits', () => {
+    /* JSON.parse makes __proto__ an own key, as a payload from outside could. */
+    const inherited = `"constructor":{"value":"${PAN}"},"toString":"${PAN}","hasOwnProperty":{},"__proto__":{"value":"${PAN}"}`;
+    const payload = JSON.parse(
+      `{"elementType":"cardForm","fields":{"cardNumber":{"elementType":"cardNumber",${inherited}}},${inherited}}`
+    ) as object;
+
+    const sent = toWire(FormEvent.Change, payload);
+
+    expect(sent).toEqual({
+      elementType: 'cardForm',
+      fields: { cardNumber: { elementType: 'cardNumber' } },
+    });
+    expect(JSON.stringify(sent)).not.toContain(PAN);
+  });
+
   it('keeps only the message of an error, never the thing that failed', () => {
     expect(
       toWire(FormEvent.Error, {
@@ -80,14 +96,12 @@ describe('what may leave the engine', () => {
       card: { last4: '4242', brand: 'visa' },
     };
     expect(
-      toWire(FormEvent.CommandResult, {
-        commandId: 'c1',
-        name: 'tokenize',
-        ok: true,
+      toWire(FormEvent.TokenizeResult, {
+        attempt: 1,
         result,
         debug: { number: PAN },
       })
-    ).toEqual({ commandId: 'c1', name: 'tokenize', ok: true, result });
+    ).toEqual({ attempt: 1, result });
   });
 
   it('sends only what a native map can hold', () => {
@@ -105,8 +119,8 @@ describe('what may leave the engine', () => {
       touched: true,
     });
 
-    const circular: Record<string, unknown> = { commandId: 'c1' };
+    const circular: Record<string, unknown> = { attempt: 1 };
     circular.result = circular;
-    expect(toWire(FormEvent.CommandResult, circular)).toEqual({});
+    expect(toWire(FormEvent.TokenizeResult, circular)).toEqual({});
   });
 });

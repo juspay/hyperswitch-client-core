@@ -5,27 +5,18 @@ import { FieldEvent, FormEvent } from '../protocol';
 
 const mockEmitFieldEvent = jest.fn();
 const mockEmitFormEvent = jest.fn();
-let mockCommandHandler: ((event: unknown) => void) | null = null;
-const mockRemove = jest.fn(() => {
-  mockCommandHandler = null;
-});
 
-jest.mock('../../../specs/NativeHyperPaymentMethods', () => ({
+jest.mock('../NativeHyperPaymentMethods', () => ({
   __esModule: true,
   default: {
     emitFieldEvent: (...args: unknown[]) => mockEmitFieldEvent(...args),
     emitFormEvent: (...args: unknown[]) => mockEmitFormEvent(...args),
-    onCommand: (handler: (event: unknown) => void) => {
-      mockCommandHandler = handler;
-      return { remove: mockRemove };
-    },
   },
 }));
 
 beforeEach(() => {
   mockEmitFieldEvent.mockClear();
   mockEmitFormEvent.mockClear();
-  mockRemove.mockClear();
 });
 
 describe('hostBridge', () => {
@@ -55,52 +46,16 @@ describe('hostBridge', () => {
     });
   });
 
-  it('reads providerData out of its JSON text', () => {
-    const listener = jest.fn();
-    hostBridge.onCommand(listener);
-
-    mockCommandHandler?.({
-      rootTag: 5,
-      formId: 'form-1',
-      commandId: 'c1',
-      name: 'tokenize',
-      providerData: '{"routeId":"r_1"}',
+  it("answers a tokenize to the form's own root, naming the attempt", () => {
+    const result = {
+      status: 'success',
+      vaultType: 'vgs',
+      data: { tokens: { card_number: 'tok_1' } },
+    };
+    hostBridge.emitForm(5, FormEvent.TokenizeResult, { attempt: 3, result });
+    expect(mockEmitFormEvent).toHaveBeenCalledWith(5, 'PM_TOKENIZE_RESULT', {
+      attempt: 3,
+      result,
     });
-    expect(listener).toHaveBeenLastCalledWith({
-      rootTag: 5,
-      formId: 'form-1',
-      commandId: 'c1',
-      name: 'tokenize',
-      elementType: undefined,
-      providerData: { routeId: 'r_1' },
-    });
-
-    mockCommandHandler?.({
-      rootTag: 5,
-      formId: 'form-1',
-      commandId: 'c2',
-      name: 'tokenize',
-      providerData: '{not json',
-    });
-    expect(listener).toHaveBeenLastCalledWith(
-      expect.objectContaining({ commandId: 'c2', providerData: undefined })
-    );
-  });
-
-  it('drops a command nobody could be answered for, and stops when asked', () => {
-    const listener = jest.fn();
-    const stop = hostBridge.onCommand(listener);
-
-    mockCommandHandler?.({ formId: 'form-1', commandId: 'c1', name: 'tokenize' });
-    mockCommandHandler?.({
-      rootTag: 5,
-      formId: 'form-1',
-      commandId: '',
-      name: 'tokenize',
-    });
-    expect(listener).not.toHaveBeenCalled();
-
-    stop();
-    expect(mockRemove).toHaveBeenCalledTimes(1);
   });
 });
