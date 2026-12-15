@@ -11,12 +11,13 @@ let make = (
   ~fields: array<SuperpositionTypes.fieldConfig>,
   ~vaultDetails: VaultDetailsType.vaultDetails,
   ~formId: string,
+  ~isFocused,
   ~enabledCardSchemes: array<string>=[],
   ~accessible=?,
 ) => {
   let {getFormState, setFormValid} = React.useContext(CardStrategyContext.cardStrategyContext)
   let {eligibilityStatus} = React.useContext(DynamicFieldsContext.dynamicFieldsContext)
-  let emitter = PaymentEvents.usePaymentEventEmitter()
+  let emitCardDetails = PaymentEvents.useCardDetailsEmitter(~isFocused)
   let {showErrors} = getFormState(formId)
 
   let numberRef = React.useRef(Nullable.null)
@@ -27,6 +28,14 @@ let make = (
   let (formFields, setFormFields) = React.useState(() => Dict.make())
   let (focusStates, setFocusStates) = React.useState(() => Dict.make())
   let (expiryFullyTyped, setExpiryFullyTyped) = React.useState(() => false)
+  let (cardInfo, setCardInfo) = React.useState(() => (None: option<PaymentEvents.cardInfo>))
+
+  React.useEffect2(() => {
+    if isFocused {
+      cardInfo->Option.forEach(emitCardDetails)
+    }
+    None
+  }, (isFocused, cardInfo))
 
   let {
     component,
@@ -87,7 +96,7 @@ let make = (
       isCardNumberValid: p.isCardNumberValid,
       isExpiryValid: p.isExpiryValid,
     }
-    emitter.emitCardInfo(~info)
+    setCardInfo(_ => Some(info))
   }
 
   let onFormError = (error: JSON.t) => {
