@@ -233,10 +233,21 @@ let make = (~children) => {
       ?organization_id,
     }
 
+    // `billingAddress.isUseBillingAddress` collects the billing.address.* fields in the form even
+    // when the connector does not require them. Wallet buttons are left out on purpose: they get
+    // billing from the wallet sheet.
+    let {isUseBillingAddress, usePrefilledValues} = nativeProp.configuration.billingAddress
+    let suppressBillingPrefill = switch usePrefilledValues {
+    | Never => isUseBillingAddress
+    | Auto => false
+    }
+
     let (_requiredFields, missingRequiredFields, initialValues) = getSuperpositionFinalFields(
       eligibleConnectors,
       configParams,
       intentData,
+      ~isUseBillingAddress,
+      ~suppressBillingPrefill,
     )
 
     let initialValues = applyCountryDefaults(

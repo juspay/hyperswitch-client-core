@@ -224,6 +224,12 @@ type walletButtonsConfiguration = {
 
 type paymentMethodConfig = PaymentMessageTypes.paymentMethodConfig
 
+type billingAddressPrefill = Auto | Never
+type billingAddressConfiguration = {
+  isUseBillingAddress: bool,
+  usePrefilledValues: billingAddressPrefill,
+}
+
 type configurationType = {
   appearance: appearance,
   merchantDisplayName: string,
@@ -245,6 +251,7 @@ type configurationType = {
   placeholder: placeholder,
   billingDetails: option<addressDetails>,
   shippingDetails: option<addressDetails>,
+  billingAddress: billingAddressConfiguration,
   walletButtons: walletButtonsConfiguration,
   redirectionInfo: LayoutTypes.visibility,
   alwaysSendCustomerAcceptance: bool,
@@ -657,6 +664,7 @@ let parseConfigurationDict = (configObj: Dict.t<JSON.t>, displayPayButton) => {
   let googlePayDict = getObj(walletButtonsDict, "googlePay", Dict.make())
   let applePayDict = getObj(walletButtonsDict, "applePay", Dict.make())
   let payPalDict = getObj(walletButtonsDict, "payPal", Dict.make())
+  let billingAddressDict = getObj(configObj, "billingAddress", Dict.make())
 
   {
     appearance,
@@ -709,6 +717,13 @@ let parseConfigurationDict = (configObj: Dict.t<JSON.t>, displayPayButton) => {
     ->Dict.get("shippingDetails")
     ->Option.flatMap(JSON.Decode.object)
     ->Option.flatMap(parseAddressDetails),
+    billingAddress: {
+      isUseBillingAddress: getBool(billingAddressDict, "isUseBillingAddress", false),
+      usePrefilledValues: switch getString(billingAddressDict, "usePrefilledValues", "auto") {
+      | "never" => Never
+      | _ => Auto
+      },
+    },
     walletButtons: {
       googlePay: {
         visibility: switch getString(googlePayDict, "visibility", "") {
