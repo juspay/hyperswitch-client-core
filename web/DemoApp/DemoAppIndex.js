@@ -25,6 +25,7 @@ let defaultProps = {
     locale: 'en',
     subscribedEvents: ['onSuccess', 'onFailed', 'onCancelled'],
     // splitCardFields: true,
+    // billingAddress: { isUseBillingAddress: true, usePrefilledValues: 'auto' },
     paymentMethodLayout: {
       // type: 'accordion',
       radios: false,
