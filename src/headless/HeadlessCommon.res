@@ -392,6 +392,7 @@ let confirmGPay = (
   var,
   data: ClientResponseType.customerPaymentMethod,
   nativeProp,
+  ~paymentTypeStr: option<string>=?,
 ) => {
   let paymentData = var->PaymentConfirmTypes.itemToObjMapperJava
   switch paymentData.error {
@@ -425,7 +426,12 @@ let confirmGPay = (
       ->Dict.fromArray
       ->JSON.Encode.object
 
-    generateWalletConfirmBody(~data, ~nativeProp, ~payment_method_data)
+    generateWalletConfirmBody(
+      ~data,
+      ~nativeProp,
+      ~payment_method_data,
+      ~payment_type_str=?paymentTypeStr,
+    )
     ->(confirmCall(headlessModule, _, nativeProp, None))
     ->ignore
   | "Cancel" => reRegisterCallback.contents()
@@ -443,6 +449,7 @@ let confirmApplePay = (
   var,
   data: ClientResponseType.customerPaymentMethod,
   nativeProp,
+  ~paymentTypeStr: option<string>=?,
 ) => {
   switch var
   ->Dict.get("status")
@@ -509,7 +516,12 @@ let confirmApplePay = (
         ->Dict.fromArray
         ->JSON.Encode.object
 
-      generateWalletConfirmBody(~data, ~nativeProp, ~payment_method_data)
+      generateWalletConfirmBody(
+        ~data,
+        ~nativeProp,
+        ~payment_method_data,
+        ~payment_type_str=?paymentTypeStr,
+      )
       ->(confirmCall(headlessModule, _, nativeProp, None))
       ->ignore
     }
@@ -528,6 +540,7 @@ let processRequest = async (
   response,
   sessions: option<array<SessionsType.sessions>>,
   ~getCvc: JSON.t => JSON.t,
+  ~paymentTypeStr: option<string>=?,
 ) => {
   switch data.payment_method {
   | CARD =>
@@ -551,9 +564,10 @@ let processRequest = async (
     | GOOGLE_PAY => {
         let gPayCallback = async var => {
           try {
-            confirmGPay(headlessModule, reRegisterCallback, var, data, nativeProp)
+            confirmGPay(headlessModule, reRegisterCallback, var, data, nativeProp, ~paymentTypeStr?)
           } catch {
-          | _ => confirmGPay(headlessModule, reRegisterCallback, var, data, nativeProp)
+          | _ =>
+            confirmGPay(headlessModule, reRegisterCallback, var, data, nativeProp, ~paymentTypeStr?)
           }
         }
         HyperModule.launchGPay(
@@ -598,9 +612,24 @@ let processRequest = async (
       }, 10000)
       let applePayCallback = async var => {
         try {
-          confirmApplePay(headlessModule, reRegisterCallback, var, data, nativeProp)
+          confirmApplePay(
+            headlessModule,
+            reRegisterCallback,
+            var,
+            data,
+            nativeProp,
+            ~paymentTypeStr?,
+          )
         } catch {
-        | _ => confirmApplePay(headlessModule, reRegisterCallback, var, data, nativeProp)
+        | _ =>
+          confirmApplePay(
+            headlessModule,
+            reRegisterCallback,
+            var,
+            data,
+            nativeProp,
+            ~paymentTypeStr?,
+          )
         }
       }
       HyperModule.launchApplePay(

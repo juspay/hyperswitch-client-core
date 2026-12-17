@@ -134,6 +134,7 @@ let launchWallet = (
   ~walletType: SdkTypes.payment_method_type_wallet,
   ~walletTypeStr: string,
   ~sessions: option<array<SessionsType.sessions>>,
+  ~paymentTypeStr: option<string>,
 ) => {
   let data = syntheticWalletMethod(~walletType, ~walletTypeStr)
 
@@ -147,6 +148,7 @@ let launchWallet = (
     JSON.Encode.null,
     sessions,
     ~getCvc=_ => JSON.Encode.null,
+    ~paymentTypeStr?,
   )->ignore
 }
 
@@ -227,6 +229,9 @@ let runWalletFlow = async (
                 ~walletType=w.walletType,
                 ~walletTypeStr=w.walletTypeStr,
                 ~sessions,
+                ~paymentTypeStr=clientData->Option.flatMap(data =>
+                  data.intent_data.payment_type_str
+                ),
               )
             | None =>
               launchInFlight := false
