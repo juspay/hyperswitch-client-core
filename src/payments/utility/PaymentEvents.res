@@ -12,14 +12,35 @@ type emitterFunctions = {
   emitCvcStatus: (~event: cvcStatusEvent) => unit,
 }
 
+type sentEvent = {launchTime: option<float>, payload: string}
+
+%%private(let lastSentEvents: Dict.t<sentEvent> = Dict.make())
+
+let emitToNativeIfChanged = (
+  ~rootTag: int,
+  ~launchTime: option<float>,
+  ~eventType: string,
+  ~payload: JSON.t,
+) => {
+  let key = `${rootTag->Int.toString}:${eventType}`
+  let serialized = payload->JSON.stringify
+  switch lastSentEvents->Dict.get(key) {
+  | Some(sent) if sent.launchTime === launchTime && sent.payload === serialized => ()
+  | _ =>
+    lastSentEvents->Dict.set(key, {launchTime, payload: serialized})
+    emitToNative(~rootTag, ~eventType, ~payload)
+  }
+}
+
 let usePaymentEventEmitter = (): emitterFunctions => {
   let (nativeProp, _) = React.useContext(NativePropContext.nativePropContext)
   let subscribedEvents = nativeProp.configuration.subscribedEvents
 
   let emitCardInfo = (~info: cardInfo) => {
     if shouldEmitEvent(~eventType=CardDetailsChange, ~subscribedEvents) {
-      emitToNative(
+      emitToNativeIfChanged(
         ~rootTag=nativeProp.rootTag,
+        ~launchTime=nativeProp.sdkParams.launchTime,
         ~eventType=PaymentEventTypes.eventToString(CardDetailsChange),
         ~payload=cardInfoToJson(info),
       )
@@ -55,8 +76,9 @@ let usePaymentEventEmitter = (): emitterFunctions => {
 
   let emitPaymentMethodInfoAddress = (~info: paymentMethodInfoAddress) => {
     if shouldEmitEvent(~eventType=BillingDetailsChange, ~subscribedEvents) {
-      emitToNative(
+      emitToNativeIfChanged(
         ~rootTag=nativeProp.rootTag,
+        ~launchTime=nativeProp.sdkParams.launchTime,
         ~eventType=PaymentEventTypes.eventToString(BillingDetailsChange),
         ~payload=paymentMethodInfoAddressToJson(
           ~country=info.country,
