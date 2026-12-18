@@ -51,6 +51,19 @@ let make = (
       onPress={_ => {
         logger(
           ~logType=INFO,
+          ~value=LoggerUtils.getConfirmTriggeredLogValue(
+            ~source=SdkButton,
+            ~paymentMethodType=paymentMethod,
+          ),
+          ~category=USER_EVENT,
+          ~eventName=PAYMENT_CONFIRM_TRIGGERED,
+          ~paymentMethod,
+          ~paymentExperience?,
+          ~customerPaymentExperience?,
+          (),
+        )
+        logger(
+          ~logType=INFO,
           ~value="",
           ~category=USER_EVENT,
           ~eventName=PAYMENT_ATTEMPT,

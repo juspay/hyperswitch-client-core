@@ -231,3 +231,55 @@ let useApiLogWrapper = () => {
     )
   }
 }
+
+let useLogUserInteracted = () => {
+  let logger = useLoggerHook()
+  let hasLogged = React.useRef(false)
+  () =>
+    if !hasLogged.current {
+      hasLogged.current = true
+      logger(
+        ~logType=INFO,
+        ~value=getUserInteractedLogValue(~event="touchstart"),
+        ~category=USER_EVENT,
+        ~eventName=USER_INTERACTED,
+        (),
+      )
+    }
+}
+
+let useSdkLoadingLog = (~isLoading) => {
+  let (nativeProp, _) = React.useContext(NativePropContext.nativePropContext)
+  let logger = useLoggerHook()
+  React.useEffect1(() => {
+    if isLoading {
+      logger(
+        ~logType=INFO,
+        ~value=getComponentTypeLogValue(~componentType=nativeProp->SdkTypes.nativePropComponentType),
+        ~category=USER_EVENT,
+        ~eventName=SDK_LOADING,
+        (),
+      )
+    }
+    None
+  }, [isLoading])
+}
+
+let useSdkReadyLog = (~isReady) => {
+  let (nativeProp, _) = React.useContext(NativePropContext.nativePropContext)
+  let logger = useLoggerHook()
+  let hasLogged = React.useRef(false)
+  React.useEffect1(() => {
+    if isReady && !hasLogged.current {
+      hasLogged.current = true
+      logger(
+        ~logType=INFO,
+        ~value=getComponentTypeLogValue(~componentType=nativeProp->SdkTypes.nativePropComponentType),
+        ~category=USER_EVENT,
+        ~eventName=SDK_READY,
+        (),
+      )
+    }
+    None
+  }, [isReady])
+}

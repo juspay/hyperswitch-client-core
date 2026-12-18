@@ -85,3 +85,43 @@ let sendLogs = (logFile, uri: option<string>, publishableKey, appId) => {
     }
   }
 }
+
+let confirmTriggerSourceToString = (source: confirmTrigger) =>
+  switch source {
+  | SdkButton => "sdk_button"
+  | Merchant => "merchant"
+  | Wallet => "wallet"
+  }
+
+let getComponentTypeLogValue = (~componentType) =>
+  [("componentType", componentType->JSON.Encode.string)]->CommonUtils.getJsonStringFromArrayOfJson
+
+let getUserInteractedLogValue = (~event) =>
+  [("event", event->JSON.Encode.string)]->CommonUtils.getJsonStringFromArrayOfJson
+
+let getConfirmTriggeredLogValue = (~source, ~paymentMethodType="") =>
+  [
+    ("source", source->confirmTriggerSourceToString->JSON.Encode.string),
+    ("paymentMethodType", paymentMethodType->JSON.Encode.string),
+  ]->CommonUtils.getJsonStringFromArrayOfJson
+
+let getConfirmNextActionLogValue = (~status, ~nextActionType) =>
+  [
+    ("status", status->JSON.Encode.string),
+    ("nextActionType", nextActionType->JSON.Encode.string),
+  ]->CommonUtils.getJsonStringFromArrayOfJson
+
+let getPaymentMethodsRenderedLogValue = (
+  ~componentType,
+  ~paymentMethods,
+  ~savedMethods,
+  ~wallets,
+  ~screen,
+) =>
+  [
+    ("componentType", componentType->JSON.Encode.string),
+    ("payment_methods", paymentMethods->Array.map(JSON.Encode.string)->JSON.Encode.array),
+    ("saved_methods", savedMethods->Array.map(JSON.Encode.string)->JSON.Encode.array),
+    ("wallets", wallets->Array.map(JSON.Encode.string)->JSON.Encode.array),
+    ("screen", screen->JSON.Encode.string),
+  ]->CommonUtils.getJsonStringFromArrayOfJson

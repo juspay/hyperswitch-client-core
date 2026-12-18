@@ -360,7 +360,13 @@ let useRedirectHook = () => {
     }
 
     if PaymentUtils.isIntentCurrent(nativeProp) {
-      redirectionHandler(~body, ~errorCallback, ~handleApiRes, ~publishableKey)->ignore
+      redirectionHandler(
+        ~body,
+        ~errorCallback,
+        ~handleApiRes,
+        ~publishableKey,
+        ~paymentMethod,
+      )->ignore
     } else {
       errorCallback(~errorMessage=PaymentConfirmTypes.updateInProgressError, ~closeSDK=false, ())
     }

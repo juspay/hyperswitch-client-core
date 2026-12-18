@@ -191,6 +191,18 @@ let make = (
     )
     emitter.emitPaymentMethodStatus(~event)
 
+    logger(
+      ~logType=INFO,
+      ~value=LoggerUtils.getConfirmTriggeredLogValue(
+        ~source=Wallet,
+        ~paymentMethodType=paymentMethodData.payment_method_type,
+      ),
+      ~category=USER_EVENT,
+      ~paymentMethod=paymentMethodData.payment_method_type,
+      ~eventName=PAYMENT_CONFIRM_TRIGGERED,
+      ~paymentExperience=paymentMethodData.payment_experience,
+      (),
+    )
     setLoading(ProcessingPayments)
     logger(
       ~logType=INFO,
