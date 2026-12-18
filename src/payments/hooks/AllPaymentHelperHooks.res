@@ -69,6 +69,7 @@ module RedirectionHooks = {
   let useRedirectionHelperHook = () => {
     let (nativeProp, _) = React.useContext(NativePropContext.nativePropContext)
     let config = ApiConfigHook.useApiConfig()
+    let logger = LoggerHook.useLoggerHook()
     async (
       ~body,
       ~errorCallback,
@@ -79,6 +80,7 @@ module RedirectionHooks = {
         ~nextAction: PaymentConfirmTypes.nextAction=?,
       ) => unit,
       ~publishableKey,
+      ~paymentMethod=?,
     ) => {
       try {
         let response = await ApiPayments.confirm(
@@ -87,6 +89,17 @@ module RedirectionHooks = {
           ~body,
         )
         let {nextAction, status, error} = response->ApiPayments.toIntent
+        logger(
+          ~logType=INFO,
+          ~value=LoggerUtils.getConfirmNextActionLogValue(
+            ~status,
+            ~nextActionType=nextAction.type_,
+          ),
+          ~category=USER_EVENT,
+          ~eventName=CONFIRM_NEXT_ACTION,
+          ~paymentMethod?,
+          (),
+        )
         handleApiRes(~status, ~reUri=nextAction.redirectToUrl, ~error, ~nextAction)
       } catch {
       | _ => errorCallback(~errorMessage=defaultConfirmError, ~closeSDK=false, ())

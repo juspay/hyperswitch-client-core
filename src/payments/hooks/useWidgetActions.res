@@ -34,6 +34,19 @@ let useWidgetActions = (~confirmButtonData: GlobalConfirmButton.confirmButtonDat
   let (nativeProp, _) = React.useContext(NativePropContext.nativePropContext)
   let notifyNotReady = useNotifyNotReady()
   let notify = useNotifyWidgetResult()
+  let logger = LoggerHook.useLoggerHook()
+  let logConfirmTriggered = () =>
+    logger(
+      ~logType=INFO,
+      ~value=LoggerUtils.getConfirmTriggeredLogValue(
+        ~source=Merchant,
+        ~paymentMethodType=confirmButtonData.payment_method_type,
+      ),
+      ~category=USER_EVENT,
+      ~eventName=PAYMENT_CONFIRM_TRIGGERED,
+      ~paymentMethod=confirmButtonData.payment_method_type,
+      (),
+    )
 
   let attempt = nativeProp.widgetConfirm->Option.map(c => c.attempt)->Option.getOr(-1)
   let credentialsKey = PaymentUtils.getSessionCredentialsKey(nativeProp)
@@ -48,6 +61,7 @@ let useWidgetActions = (~confirmButtonData: GlobalConfirmButton.confirmButtonDat
         switch confirmButtonData.credentialsKey {
         | Some(key) if key === credentialsKey =>
           handled.current = attempt
+          logConfirmTriggered()
           PaymentUtils.isIntentCurrent(nativeProp)
             ? confirmButtonData.handlePress()
             : notify(PaymentConfirmTypes.updateInProgressError)
@@ -56,6 +70,7 @@ let useWidgetActions = (~confirmButtonData: GlobalConfirmButton.confirmButtonDat
           setHeldRender(render => render + 1)
         | Some(_) | None =>
           handled.current = attempt
+          logConfirmTriggered()
           notifyNotReady()
         }
       | _ => handled.current = attempt

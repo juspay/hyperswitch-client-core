@@ -7,6 +7,7 @@ type sdkVersionFetched =
   | PACKAGE_JSON_LOADING
   | PACKAGE_JSON_REFERENCE_ERROR
   | PACKAGE_JSON_LOADED(string)
+type confirmTrigger = SdkButton | Merchant | Wallet
 type eventName =
   | APP_RENDERED
   | S3_API
@@ -60,6 +61,14 @@ type eventName =
   | POST_SESSION_TOKENS_CALL
   | CARD_SCHEME_SELECTION
   | VAULT_TOKENIZE
+  | PREFETCH_INIT
+  | PREFETCH_CLEANUP
+  | SDK_LOADING
+  | SDK_READY
+  | PAYMENT_METHODS_RENDERED
+  | USER_INTERACTED
+  | PAYMENT_CONFIRM_TRIGGERED
+  | CONFIRM_NEXT_ACTION
 
 type logFile = {
   timestamp: string,

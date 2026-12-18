@@ -6,6 +6,7 @@ open PaymentEvents
 let make = () => {
   let (nativeProp, _) = React.useContext(NativePropContext.nativePropContext)
   let (_, setLoading) = React.useContext(LoadingContext.loadingContext)
+  let logger = LoggerHook.useLoggerHook()
   let (cvcValue, setCvcValue) = React.useState(_ => "")
   let cvcValueRef = React.useRef("")
   let (isFocused, setIsFocused) = React.useState(_ => false)
@@ -57,6 +58,14 @@ let make = () => {
   React.useEffect1(() => {
     switch nativeProp.cvcConfirm {
     | Some({sdkAuthorization, paymentToken, billing}) =>
+      logger(
+        ~logType=INFO,
+        ~value=LoggerUtils.getConfirmTriggeredLogValue(~source=Merchant, ~paymentMethodType="card"),
+        ~category=USER_EVENT,
+        ~eventName=PAYMENT_CONFIRM_TRIGGERED,
+        ~paymentMethod="card",
+        (),
+      )
       let isCvcCompleteNow = Validation.checkCardCVC(cvcValueRef.current, cardNetwork)
       if !isCvcCompleteNow {
         let cvcValidationError: PaymentConfirmTypes.error = {

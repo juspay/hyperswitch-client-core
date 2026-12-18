@@ -3,6 +3,7 @@ let make = () => {
   let (nativeProp, _) = React.useContext(NativePropContext.nativePropContext)
   let showErrorOrWarning = ErrorHooks.useShowErrorOrWarning()
   let logger = LoggerHook.useLoggerHook()
+  let logUserInteracted = LoggerHook.useLogUserInteracted()
 
   React.useEffect(() => {
     let launchTime = nativeProp.sdkParams.launchTime->Option.getOr(Date.now())
@@ -26,8 +27,15 @@ let make = () => {
     React.null
   }
 
-  switch nativeProp.paymentSessionConfig.pmSessionId {
-  | Some(pmSessionId) => pmSessionId != "" ? <PaymentMethodsManagement /> : showSessionError()
-  | None => showSessionError()
-  }
+  <ReactNative.View
+    style={ReactNative.Style.s({flex: 1.})}
+    onStartShouldSetResponderCapture={_ => {
+      logUserInteracted()
+      false
+    }}>
+    {switch nativeProp.paymentSessionConfig.pmSessionId {
+    | Some(pmSessionId) => pmSessionId != "" ? <PaymentMethodsManagement /> : showSessionError()
+    | None => showSessionError()
+    }}
+  </ReactNative.View>
 }
