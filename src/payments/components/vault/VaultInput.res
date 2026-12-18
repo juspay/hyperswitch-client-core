@@ -42,18 +42,22 @@ let make = (
     None
   }, [lifted])
   let inputHeight = height *. 0.7
-  let styles: VaultBindings.fieldStyles = {
-    container: s({height: inputHeight->dp, width: 100.->pct}),
-    input: useProviderIcon
-      ? s({
-          height: inputHeight->dp,
+  let styles: VaultBindings.fieldStyles = useProviderIcon
+    ? {
+        container: s({height: height->dp, width: 100.->pct}),
+        input: s({
+          height: height->dp,
           width: 100.->pct,
-          paddingVertical: 0.->dp,
+          paddingTop: (height -. inputHeight)->dp,
+          paddingBottom: 0.->dp,
           color: valid ? component.color : dangerColor,
           fontFamily,
           fontSize: (16. +. placeholderTextSizeAdjust) *. fontScale,
-        })
-      : s({
+        }),
+      }
+    : {
+        container: s({height: inputHeight->dp, width: 100.->pct}),
+        input: s({
           height: inputHeight->dp,
           width: 100.->pct,
           padding: 0.->dp,
@@ -61,7 +65,7 @@ let make = (
           fontFamily,
           fontSize: (16. +. placeholderTextSizeAdjust) *. fontScale,
         }),
-  }
+      }
   let unstyled = !useProviderIcon
   <>
     <View style={s({flex: 1., height: 100.->pct, justifyContent: #"flex-end"})}>
