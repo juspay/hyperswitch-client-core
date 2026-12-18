@@ -871,6 +871,31 @@ let parseEndpointsConfig = (d: Dict.t<JSON.t>): option<customEndpointsConfig> =>
 
 // Log `source` for any surface: PMM surfaces get it from `pmmState`, everyone
 // else from `sdkState` (PMM props parse `sdkState` to NoView by design).
+// The `type` the surface was launched with (the inverse of parseSdkState / parsePmmState):
+// the componentType of lifecycle logs, as the native SDKs log it.
+let nativePropComponentType = (nativeProp: nativeProp) =>
+  switch nativeProp.pmmState {
+  | Some(PaymentMethodsManagement) => "paymentMethodsManagement"
+  | Some(WidgetPaymentMethodsManagement) => "widgetPaymentMethodsManagement"
+  | None =>
+    switch nativeProp.sdkState {
+    | PaymentSheet => "payment"
+    | TabSheet => "tabSheet"
+    | ButtonSheet => "buttonSheet"
+    | WidgetPaymentSheet => "widgetPaymentSheet"
+    | WidgetTabSheet => "widgetTabSheet"
+    | WidgetButtonSheet => "widgetButtonSheet"
+    | HostedCheckout => "hostedCheckout"
+    | CardWidget => "card"
+    | CustomWidget(walletType) => walletType->walletTypeToStrMapper
+    | ExpressCheckoutWidget => "expressCheckout"
+    | CvcWidget => "cvcWidget"
+    | Headless => "headless"
+    | WalletWidget => "walletWidget"
+    | NoView => ""
+    }
+  }
+
 let nativePropLogSource = (nativeProp: nativeProp) =>
   switch nativeProp.pmmState {
   | Some(pmmState) => pmmState->pmmStateToStrMapper

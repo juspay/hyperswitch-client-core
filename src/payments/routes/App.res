@@ -5,8 +5,14 @@ module App = {
   @react.component
   let make = () => {
     let (nativeProp, _) = React.useContext(NativePropContext.nativePropContext)
+    let logUserInteracted = LoggerHook.useLogUserInteracted()
 
-    <View style={s({flex: 1.})}>
+    <View
+      style={s({flex: 1.})}
+      onStartShouldSetResponderCapture={_ => {
+        logUserInteracted()
+        false
+      }}>
       {WebKit.platform === #android && nativeProp.sdkState === PaymentSheet
         ? <StatusBar translucent=true backgroundColor="transparent" />
         : React.null}
