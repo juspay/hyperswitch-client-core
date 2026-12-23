@@ -79,6 +79,8 @@ let make = () => {
   }
 
   let (screenState, setScreenState) = React.useState(_ => Loading)
+  LoggerHook.useSdkLoadingLog(~isLoading=screenState == Loading)
+  LoggerHook.useSdkReadyLog(~isReady=screenState == Loaded)
   let (paymentMethodsEnabled, setPaymentMethodsEnabled) = React.useState((_): array<
     PaymentMethodSessionTypes.paymentMethodEnabled,
   > => [])

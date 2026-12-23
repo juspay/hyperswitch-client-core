@@ -112,6 +112,7 @@ let handleDefaultPaymentFlows = (
       ~timestamp=Date.now(),
       ~latency=0.,
       ~version=nativeProp.sdkParams.sdkVersion,
+      ~sessionId=nativeProp.sdkParams.sessionId,
       (),
     )
     responseCallback(~status=terminalStatusHandler())
@@ -144,6 +145,7 @@ let handleDefaultPaymentFlows = (
       ~timestamp=Date.now(),
       ~latency=0.,
       ~version=nativeProp.sdkParams.sdkVersion,
+      ~sessionId=nativeProp.sdkParams.sessionId,
       (),
     )
     browserRedirectionHandler(
@@ -176,6 +178,7 @@ let handleDefaultPaymentFlows = (
       ~timestamp=Date.now(),
       ~latency=0.,
       ~version=nativeProp.sdkParams.sdkVersion,
+      ~sessionId=nativeProp.sdkParams.sessionId,
       (),
     )
     errorCallback(~errorMessage=error)
@@ -305,6 +308,12 @@ let confirmCall = async (headlessModule, body, nativeProp, sdkAuthorization) =>
     let confirmRes = res->ApiPayments.toIntent
 
     let {nextAction, status, error} = confirmRes
+
+    eventLogWrapper(
+      ~nativeProp,
+      ~eventName=CONFIRM_NEXT_ACTION,
+      ~value=LoggerUtils.getConfirmNextActionLogValue(~status, ~nextActionType=nextAction.type_),
+    )
 
     let responseCallback = (~status) => {
       headlessModule.exitHeadless(nativeProp.rootTag, status->HyperModule.resStatusPayload)
@@ -523,6 +532,15 @@ let processRequest = async (
   sessions: option<array<SessionsType.sessions>>,
   ~getCvc: JSON.t => JSON.t,
 ) => {
+  eventLogWrapper(
+    ~nativeProp,
+    ~eventName=PAYMENT_CONFIRM_TRIGGERED,
+    ~value=LoggerUtils.getConfirmTriggeredLogValue(
+      ~source=Merchant,
+      ~paymentMethodType=data.payment_method_type,
+    ),
+    ~paymentMethod=Some(data.payment_method_type),
+  )
   switch data.payment_method {
   | CARD =>
     confirmCardPayment(
@@ -585,6 +603,7 @@ let processRequest = async (
           ~timestamp=Date.now(),
           ~latency=0.,
           ~version=nativeProp.sdkParams.sdkVersion,
+          ~sessionId=nativeProp.sdkParams.sessionId,
           (),
         )
         headlessModule.exitHeadless(
@@ -634,6 +653,7 @@ let processRequest = async (
             ~timestamp=Date.now(),
             ~latency=0.,
             ~version=nativeProp.sdkParams.sdkVersion,
+            ~sessionId=nativeProp.sdkParams.sessionId,
             (),
           )
         },

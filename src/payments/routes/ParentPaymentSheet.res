@@ -1,8 +1,15 @@
+// Wallet buttons reach this component as rendered elements, keyed by payment method type.
+let getElementKey = (element: React.element): option<string> => {
+  let keyed: {"key": Nullable.t<string>} = element->Obj.magic
+  keyed["key"]->Nullable.toOption
+}
+
 @react.component
 let make = () => {
   let (nativeProp, _) = React.useContext(NativePropContext.nativePropContext)
   let (clientData, _, _) = React.useContext(AllApiDataContextNew.allApiDataContext)
   let {sheetType} = React.useContext(DynamicFieldsContext.dynamicFieldsContext)
+  let logger = LoggerHook.useLoggerHook()
 
   let (tabArr, elementArr, giftCardArr) = AllApiDataModifier.usePaymentMethodModifier()
 
@@ -42,6 +49,47 @@ let make = () => {
       confirmButtonData.loading
     }
   }, (clientData, confirmButtonData))
+
+  LoggerHook.useSdkLoadingLog(~isLoading)
+  LoggerHook.useSdkReadyLog(~isReady=!isLoading && clientData->Option.isSome)
+
+  // Log the SDK's method lists initially and when they change, independently of ready.
+  let lastLoggedMethods = React.useRef(None)
+  React.useEffect5(() => {
+    switch clientData {
+    | Some(data) if !isLoading =>
+      let isSavedScreenShown =
+        isSavedPaymentScreen &&
+        displayInSeparateScreen &&
+        nativeProp.configuration.displaySavedPaymentMethods &&
+        sheetType === ButtonSheet &&
+        nativeProp.sdkState !== ButtonSheet &&
+        nativeProp.sdkState !== WidgetButtonSheet &&
+        data.customer_payment_methods->Array.length > 0 &&
+        data.intent_data.payment_type !== SETUP_MANDATE
+      let methodsLog = LoggerUtils.getPaymentMethodsRenderedLogValue(
+        ~componentType=nativeProp->SdkTypes.nativePropComponentType,
+        ~paymentMethods=tabArr->Array.map(tab => tab.paymentMethodType),
+        ~savedMethods=data.customer_payment_methods->Array.map(savedMethod =>
+          savedMethod.payment_method_type
+        ),
+        ~wallets=elementArr->Array.filterMap(getElementKey),
+        ~screen=isSavedScreenShown ? "saved_methods" : "payment_methods",
+      )
+      if lastLoggedMethods.current !== Some(methodsLog) {
+        lastLoggedMethods.current = Some(methodsLog)
+        logger(
+          ~logType=INFO,
+          ~value=methodsLog,
+          ~category=USER_EVENT,
+          ~eventName=PAYMENT_METHODS_RENDERED,
+          (),
+        )
+      }
+    | _ => ()
+    }
+    None
+  }, (clientData, isLoading, tabArr, elementArr, isSavedPaymentScreen))
 
   <FullScreenSheetWrapper
     isSavedPaymentScreen

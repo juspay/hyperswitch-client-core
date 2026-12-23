@@ -27,6 +27,8 @@ let logWrapper = (
   ~latency,
   ~customLogUrl,
   ~version,
+  ~sessionId="",
+  ~value as eventValue=?,
   (),
 ) => {
   let (value, internalMetadata) = switch apiLogType {
@@ -56,12 +58,15 @@ let logWrapper = (
   let logFile: LoggerTypes.logFile = {
     logType,
     timestamp: timestamp->Float.toString,
-    sessionId: "",
+    sessionId,
     version,
     codePushVersion: VersionInfo.version,
     clientCoreVersion: VersionInfo.version,
     component: MOBILE,
-    value: value->Dict.fromArray->JSON.Encode.object->JSON.stringify,
+    value: switch eventValue {
+    | Some(eventValue) => eventValue
+    | None => value->Dict.fromArray->JSON.Encode.object->JSON.stringify
+    },
     internalMetadata: internalMetadata->Dict.fromArray->JSON.Encode.object->JSON.stringify,
     category,
     paymentId,
@@ -110,9 +115,37 @@ let apiLogWrapper = (
     ~timestamp=initTimestamp,
     ~latency=0.,
     ~version=nativeProp.sdkParams.sdkVersion,
+    ~sessionId=nativeProp.sdkParams.sessionId,
     (),
   )
 }
+
+let eventLogWrapper = (~nativeProp, ~eventName, ~value, ~paymentMethod=None) =>
+  logWrapper(
+    ~logType=INFO,
+    ~eventName,
+    ~url="",
+    ~customLogUrl=GlobalHooks.getLoggingUrl(
+      ~customEndpoints=nativeProp.hyperswitchConfig.customEndpoints->Option.getOr(
+        SdkTypes.defaultCustomEndpointsConfig,
+      ),
+      ~environment=nativeProp.hyperswitchConfig.environment,
+    ),
+    ~category=USER_EVENT,
+    ~statusCode="",
+    ~apiLogType=None,
+    ~data=JSON.Encode.null,
+    ~publishableKey=nativeProp.hyperswitchConfig.publishableKey,
+    ~paymentId=nativeProp.paymentSessionConfig.paymentId,
+    ~paymentMethod,
+    ~paymentExperience=None,
+    ~timestamp=Date.now(),
+    ~latency=0.,
+    ~version=nativeProp.sdkParams.sdkVersion,
+    ~sessionId=nativeProp.sdkParams.sessionId,
+    ~value,
+    (),
+  )
 
 let getBaseUrl = nativeProp => {
   GlobalHooks.getUrl(

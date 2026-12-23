@@ -6,6 +6,8 @@ module Runner = {
     let (nativeProp, _) = React.useContext(NativePropContext.nativePropContext)
     let key = SessionDataHook.useSessionCredentialsKey()
     let fetchers = SessionDataHook.useSessionFetchers()
+    let logger = LoggerHook.useLoggerHook()
+    let (_, _, inactivityTimer) = React.useContext(LoggerContext.loggingContext)
 
     let prefetchTag = nativeProp.rootTag
     let sessionTag = nativeProp.sdkParams.sessionTag->Option.getOr(prefetchTag)
@@ -81,13 +83,31 @@ module Runner = {
       None
     }, (attempt, phase))
 
-    React.useEffect0(() => Some(
-      () => {
-        generation.current = generation.current + 1
-        endUpdate()
-        SessionStore.forget(~sessionTag)
-      },
-    ))
+    React.useEffect0(() => {
+      logger(
+        ~logType=INFO,
+        ~value="",
+        ~category=USER_EVENT,
+        ~eventName=PREFETCH_INIT,
+        (),
+      )
+      Some(
+        () => {
+          generation.current = generation.current + 1
+          endUpdate()
+          SessionStore.forget(~sessionTag)
+          logger(
+            ~logType=INFO,
+            ~value="",
+            ~category=USER_EVENT,
+            ~eventName=PREFETCH_CLEANUP,
+            (),
+          )
+          // The surface is gone: do not leave the inactivity timer this log just armed.
+          LoggerHook.cancel(inactivityTimer)
+        },
+      )
+    })
 
     React.useEffect1(() => {
       SessionStore.getOrStart(~key, ~fetchers)->ignore
