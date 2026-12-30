@@ -1,23 +1,36 @@
 appId: "${maestro.platform == 'ios' ? 'io.hyperswitch' : 'io.hyperswitch.demoapp'}"
 ---
-# Android only. The demo app persists its server URL; point it at this mock server if it isn't
-# already, then restart so the first intent fetch uses it. MOCK_PORT defaults to 5252.
+# Android only, on the launcher list (MainActivity). The demo app persists its server URL and shows it on
+# the serverChip ("Checking …", "Connected · …" or "Offline · …"). If it is not this mock server, set it
+# in Developer settings. Then wait for "Connected", so a server that is down fails here, not later.
+# MOCK_PORT defaults to 5252.
 - assertTrue:
     condition: "${maestro.platform == 'android'}"
     label: "Android-only subflow (the iOS demo app has no such screen or control)"
 - extendedWaitUntil:
     visible:
-      id: ipAddressInput
-    timeout: 20000
+      id: serverChip
+    timeout: 45000
 - runFlow:
     when:
       notVisible:
-        id: ipAddressInput
-        text: "${'http://10.0.2.2:' + (typeof MOCK_PORT === 'undefined' ? '5252' : MOCK_PORT)}"
+        id: serverChip
+        text: "${'.*10.0.2.2:' + (typeof MOCK_PORT === 'undefined' ? '5252' : MOCK_PORT)}"
     commands:
       - tapOn:
-          id: ipAddressInput
+          id: serverChip
+      - extendedWaitUntil:
+          visible:
+            id: serverUrl
+          timeout: 10000
+      - tapOn:
+          id: serverUrl
       - eraseText: 60
       - inputText: "${'http://10.0.2.2:' + (typeof MOCK_PORT === 'undefined' ? '5252' : MOCK_PORT)}"
-      - launchApp:
-          stopApp: true
+      - tapOn:
+          id: save
+- extendedWaitUntil:
+    visible:
+      id: serverChip
+      text: "${'Connected.*10.0.2.2:' + (typeof MOCK_PORT === 'undefined' ? '5252' : MOCK_PORT)}"
+    timeout: 15000

@@ -1,0 +1,45 @@
+appId: "${maestro.platform == 'ios' ? 'io.hyperswitch' : 'io.hyperswitch.demoapp'}"
+name: "Cybersource - complete billing sent: no billing field is rendered and the intent's billing is used"
+tags:
+  - pr
+  - cybersource
+  - card
+  - android-only
+---
+# Every required billing detail is on the intent, so the SDK hides all of them: only the card form shows.
+- runFlow:
+    file: ../subflows/open_payment_sheet.yaml
+    env:
+      SCENARIO: cybersource_full_billing
+- extendedWaitUntil:
+    visible:
+      id: CardNumberInputTestId
+    timeout: 30000
+- assertNotVisible: "Card Holder Name"
+- assertNotVisible: "Email"
+- assertNotVisible: "Street address"
+- assertNotVisible: "City"
+- assertNotVisible: "Select State"
+- assertNotVisible: "Select Country"
+- assertNotVisible: "Postal Code"
+- runFlow:
+    file: ../subflows/fill_card.yaml
+    env:
+      CARD_NUMBER: "4111111111111111"
+- runFlow: ../subflows/hide_keyboard_if_shown.yaml
+- runFlow: ../subflows/pay.yaml
+- runFlow: ../subflows/expect_payment_succeeded.yaml
+- runFlow:
+    file: ../subflows/check_backend_payment.yaml
+    env:
+      EXPECT_STATUS: succeeded
+      EXPECT_LAST4: "1111"
+      EXPECT_BILLING_FIRST_NAME: "Joseph"
+      EXPECT_BILLING_LAST_NAME: "Doe"
+      EXPECT_BILLING_LINE1: "1467 Harrison Street"
+      EXPECT_BILLING_CITY: "San Francisco"
+      # Passed through as the intent sent it; a state picked in the SDK is sent as its code (CA).
+      EXPECT_BILLING_STATE: "California"
+      EXPECT_BILLING_ZIP: "94122"
+      EXPECT_BILLING_COUNTRY: "US"
+      EXPECT_BILLING_EMAIL: "maestro.e2e@example.com"

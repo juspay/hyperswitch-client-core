@@ -1,0 +1,52 @@
+appId: "${maestro.platform == 'ios' ? 'io.hyperswitch' : 'io.hyperswitch.demoapp'}"
+name: Card - changing the card brand clears expiry and CVC, the new card pays
+tags:
+  - pr
+  - card
+  - validation
+---
+# A complete Visa (3-digit CVC) is replaced with an Amex number. The SDK clears expiry and CVC when the
+# brand changes (CardElement.res), so a CVC checked against the old brand's length is never sent.
+- runFlow:
+    file: ../subflows/open_payment_sheet.yaml
+    env:
+      SCENARIO: guest
+- extendedWaitUntil:
+    visible:
+      id: CardNumberInputTestId
+    timeout: 20000
+- runFlow: ../subflows/fill_card.yaml
+# The CVC is masked: the field shows one dot per digit.
+- assertVisible:
+    id: CVCInputTestId
+    text: "•{3}"
+- tapOn:
+    id: CardNumberInputTestId
+- eraseText: 30
+- inputText: "378282246310005"
+- runFlow: ../subflows/hide_keyboard.yaml
+- assertVisible:
+    id: CardNumberInputTestId
+    text: "3782 ?822463 ?10005|3782 ?8224 ?6310 ?005"
+- assertNotVisible:
+    id: ExpiryInputTestId
+    text: ".*\\d.*"
+- assertNotVisible:
+    id: CVCInputTestId
+    text: "•+"
+- runFlow: ../subflows/pay.yaml
+- assertVisible: "Card expiry date cannot be empty"
+- runFlow: ../subflows/expect_sheet_open.yaml
+- runFlow:
+    file: ../subflows/fill_card.yaml
+    env:
+      CARD_NUMBER: ""
+      CVC: "1234"
+- runFlow: ../subflows/pay.yaml
+- runFlow: ../subflows/expect_payment_succeeded.yaml
+- runFlow:
+    file: ../subflows/check_backend_payment.yaml
+    env:
+      EXPECT_STATUS: succeeded
+      EXPECT_LAST4: "0005"
+      EXPECT_NETWORK: "american ?express|amex"

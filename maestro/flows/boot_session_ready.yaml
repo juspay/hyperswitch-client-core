@@ -4,18 +4,18 @@ tags:
   - nightly
   - boot
 ---
-# launch_host_app waits for the host's ready signal (Android "Last used: ...", iOS
-# "Connected to Server"); the Launch button must then be enabled.
+# launch_host_app waits for the host's ready signal (Android: the Payment Sheet screen created its
+# intent and enabled "Pay $<amount>", iOS "Connected to Server"); the launch button must then be enabled.
 - runFlow:
     file: ../subflows/launch_host_app.yaml
     env:
-      SCENARIO: default
+      SCENARIO: no_three_ds
 - runFlow:
     when:
       platform: Android
     commands:
       - assertVisible:
-          id: launchButton
+          text: "Pay \\$.*"
           enabled: true
 - runFlow:
     when:

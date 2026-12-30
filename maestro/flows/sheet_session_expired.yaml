@@ -1,0 +1,33 @@
+appId: "${maestro.platform == 'ios' ? 'io.hyperswitch' : 'io.hyperswitch.demoapp'}"
+name: Sheet - paying after the session expired reports a failure and charges nothing
+tags:
+  - nightly
+  - sheet
+---
+# The short_session intent expires 60 s after it is created (when the demo screen opens). Paying after that
+# must fail cleanly: the host gets a failed result, nothing is charged, the sheet does not hang.
+#
+# Known SDK issue (2026-12): the error shown is "API key not provided or invalid API key used" (IR_01),
+# which hides the real cause. Once the SDK reports the expiry, add to expect_payment_failed below:
+#     env:
+#       ERROR: "(?i)expire|session"
+- runFlow:
+    file: ../subflows/open_payment_sheet.yaml
+    env:
+      SCENARIO: short_session
+- extendedWaitUntil:
+    visible:
+      id: CardNumberInputTestId
+    timeout: 20000
+- runFlow: ../subflows/fill_card.yaml
+# Maestro has no plain sleep: wait for text that never appears. optional, so the timeout is not a failure.
+- extendedWaitUntil:
+    visible: "maestro-wait-for-session-expiry"
+    timeout: 70000
+    optional: true
+- runFlow: ../subflows/pay.yaml
+- runFlow: ../subflows/expect_payment_failed.yaml
+- runFlow:
+    file: ../subflows/check_backend_payment.yaml
+    env:
+      EXPECT_STATUS: requires_payment_method

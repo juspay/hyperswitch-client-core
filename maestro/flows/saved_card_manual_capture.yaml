@@ -1,0 +1,33 @@
+appId: "${maestro.platform == 'ios' ? 'io.hyperswitch' : 'io.hyperswitch.demoapp'}"
+name: "Saved card - paying with a saved card on a manual-capture payment reports requires_capture"
+tags:
+  - pr
+  - saved
+  - card
+---
+# Manual capture with a saved method is the usual hotel / ride-hailing setup: authorise now, capture later.
+- runFlow:
+    file: ../subflows/open_payment_sheet.yaml
+    env:
+      SCENARIO: saved_card_manual_capture
+- extendedWaitUntil:
+    visible:
+      id: AddNewPaymentMethodTestId
+    timeout: 20000
+- assertVisible: "●●●● 4242"
+- tapOn:
+    id: SavedCardCvcInputTestId
+- inputText: "123"
+- runFlow: ../subflows/hide_keyboard.yaml
+- runFlow: ../subflows/pay.yaml
+# The SDK closes with the non-terminal status; iOS shows every completed status as "Payment complete".
+- runFlow:
+    file: ../subflows/expect_payment_succeeded.yaml
+    env:
+      STATUS: requires_capture
+- runFlow:
+    file: ../subflows/check_backend_payment.yaml
+    env:
+      EXPECT_STATUS: requires_capture
+      EXPECT_LAST4: "4242"
+      EXPECT_ATTEMPTS: "1"

@@ -1,0 +1,36 @@
+appId: "${maestro.platform == 'ios' ? 'io.hyperswitch' : 'io.hyperswitch.demoapp'}"
+name: "Card - 3DS challenge failed: the app gets a failure and nothing is charged"
+tags:
+  - nightly
+  - card
+  - 3ds
+  - android-only
+---
+# 4000 0027 6000 3184 always asks for a 3DS challenge on Stripe's test connector. The SDK opens the bank's
+# page in a browser tab (Stripe's test page: FAIL / COMPLETE) and must bring the shopper back to the app
+# through the intent's return_url (three_ds scenario).
+- runFlow:
+    file: ../subflows/open_payment_sheet.yaml
+    env:
+      SCENARIO: three_ds
+- extendedWaitUntil:
+    visible:
+      id: CardNumberInputTestId
+    timeout: 20000
+- runFlow:
+    file: ../subflows/fill_card.yaml
+    env:
+      CARD_NUMBER: "4000002760003184"
+- runFlow: ../subflows/pay.yaml
+- extendedWaitUntil:
+    visible: "COMPLETE"
+    timeout: 60000
+- takeScreenshot: challenge
+- tapOn: "FAIL"
+- runFlow: ../subflows/expect_payment_failed.yaml
+- runFlow:
+    file: ../subflows/check_backend_payment.yaml
+    env:
+      EXPECT_STATUS: failed
+      EXPECT_AUTH: three_ds
+      EXPECT_LAST4: "3184"

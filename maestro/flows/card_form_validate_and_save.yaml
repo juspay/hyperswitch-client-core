@@ -1,0 +1,56 @@
+appId: "${maestro.platform == 'ios' ? 'io.hyperswitch' : 'io.hyperswitch.demoapp'}"
+name: Card Form - Save stays disabled until the card is complete, then the card is saved to the vault
+tags:
+  - pr
+  - card-form
+  - android-only
+---
+# The Payment Methods SDK's card form (demo screen "Card Form"): three card fields the host places itself,
+# tokenised through a payment method session. The host only enables "Save card" when the SDK reports the
+# form complete and valid; saving returns a vault token, never the card number.
+- runFlow:
+    file: ../subflows/launch_host_app.yaml
+    env:
+      SCENARIO: no_three_ds
+      SCREEN: Card Form
+      READY: "false"
+# The fields render once the form's own bundle has loaded (slow the first time Metro builds it).
+- extendedWaitUntil:
+    visible:
+      id: CardNumberInputTestId
+    timeout: 60000
+- assertVisible:
+    text: Save card
+    enabled: false
+# Number and expiry without a CVC: the form is incomplete, so Save stays disabled. (Fields are only ever
+# typed into while empty: retyping a formatted field leaves the cursor mid-number and garbles it.)
+- runFlow:
+    file: ../subflows/fill_card.yaml
+    env:
+      CVC: ""
+      KEYBOARD_DISMISS: widget
+- assertVisible:
+    text: Save card
+    enabled: false
+- runFlow:
+    file: ../subflows/fill_card.yaml
+    env:
+      CARD_NUMBER: ""
+      EXPIRY: ""
+      KEYBOARD_DISMISS: widget
+- assertVisible:
+    text: Save card
+    enabled: true
+- tapOn: Save card
+- extendedWaitUntil:
+    visible:
+      id: raw
+    timeout: 45000
+- assertVisible: Card saved
+- assertVisible: "Visa •••• 4242"
+- assertVisible:
+    id: raw
+    text: "(?s)payment_method_token: token_.*"
+- assertNotVisible:
+    id: raw
+    text: "(?s).*4242424242424242.*"

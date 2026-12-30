@@ -1,0 +1,87 @@
+appId: "${maestro.platform == 'ios' ? 'io.hyperswitch' : 'io.hyperswitch.demoapp'}"
+---
+# Fills the billing fields that the SDK renders as dynamic (required) fields, top to bottom, finding each by
+# its placeholder. Each input is optional: leave it out (or "") for a field that is not rendered or is
+# already prefilled.
+#   NAME         typed into "Card Holder Name" (the SDK splits it into first and last name)
+#   EMAIL        typed into "Email"
+#   LINE1        typed into "Street address"
+#   CITY         typed into "City"
+#   STATE        picked from the "Select State" list (typed into its search, then tapped)
+#   ZIP          typed into "Postal Code"
+# The keyboard is hidden only while it is shown: with no keyboard up, Back closes the sheet.
+- runFlow:
+    when:
+      true: "${typeof NAME !== 'undefined' && NAME !== ''}"
+    commands:
+      - scrollUntilVisible:
+          element: "Card Holder Name"
+          direction: DOWN
+          timeout: 10000
+      - tapOn: "Card Holder Name"
+      - inputText: ${NAME}
+      - runFlow: hide_keyboard_if_shown.yaml
+- runFlow:
+    when:
+      true: "${typeof EMAIL !== 'undefined' && EMAIL !== ''}"
+    commands:
+      - scrollUntilVisible:
+          element: "Email"
+          direction: DOWN
+          timeout: 10000
+      - tapOn: "Email"
+      - inputText: ${EMAIL}
+      - runFlow: hide_keyboard_if_shown.yaml
+- runFlow:
+    when:
+      true: "${typeof LINE1 !== 'undefined' && LINE1 !== ''}"
+    commands:
+      - scrollUntilVisible:
+          element: "Street address"
+          direction: DOWN
+          timeout: 10000
+      - tapOn: "Street address"
+      - inputText: ${LINE1}
+      - runFlow: hide_keyboard_if_shown.yaml
+- runFlow:
+    when:
+      true: "${typeof CITY !== 'undefined' && CITY !== ''}"
+    commands:
+      - scrollUntilVisible:
+          element: "City"
+          direction: DOWN
+          timeout: 10000
+      - tapOn: "City"
+      - inputText: ${CITY}
+      - runFlow: hide_keyboard_if_shown.yaml
+- runFlow:
+    when:
+      true: "${typeof STATE !== 'undefined' && STATE !== ''}"
+    commands:
+      - scrollUntilVisible:
+          element: "Select State"
+          direction: DOWN
+          timeout: 10000
+      - tapOn: "Select State"
+      - extendedWaitUntil:
+          visible: "Search Select State"
+          timeout: 10000
+      # Typing all but the last letter filters the list, and leaves the search text different from the
+      # option, so the tap below can only hit the option.
+      - inputText: ${STATE.substring(0, STATE.length - 1)}
+      - tapOn: ${STATE}
+      - runFlow: hide_keyboard_if_shown.yaml
+      - extendedWaitUntil:
+          notVisible: "Search Select State"
+          timeout: 10000
+- runFlow:
+    when:
+      true: "${typeof ZIP !== 'undefined' && ZIP !== ''}"
+    commands:
+      - scrollUntilVisible:
+          element: "Postal Code"
+          direction: DOWN
+          timeout: 10000
+      - tapOn: "Postal Code"
+      - inputText: ${ZIP}
+      - runFlow: hide_keyboard_if_shown.yaml

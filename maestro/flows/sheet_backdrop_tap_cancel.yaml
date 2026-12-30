@@ -17,7 +17,8 @@ tags:
     when:
       platform: Android
     commands:
-      - tapOn: "Hyperswitch Demo"
+      # The order summary card at the top of the demo's Payment Sheet screen.
+      - tapOn: "Example, Inc."
 - runFlow:
     when:
       platform: iOS

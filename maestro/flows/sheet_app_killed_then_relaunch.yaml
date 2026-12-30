@@ -1,0 +1,47 @@
+appId: "${maestro.platform == 'ios' ? 'io.hyperswitch' : 'io.hyperswitch.demoapp'}"
+name: "Sheet - app killed with card details typed: nothing is charged, card data is not kept, the next checkout pays"
+tags:
+  - nightly
+  - sheet
+  - android-only
+---
+# The OS can kill a backgrounded checkout at any time. Killing the app must not charge anything, must not
+# bring the typed card back (card data is never persisted), and must leave the SDK able to pay next launch.
+- runFlow:
+    file: ../subflows/open_payment_sheet.yaml
+    env:
+      SCENARIO: no_three_ds
+- extendedWaitUntil:
+    visible:
+      id: CardNumberInputTestId
+    timeout: 20000
+- runFlow: ../subflows/fill_card.yaml
+- killApp
+# The intent the killed sheet was paying is untouched.
+- runFlow:
+    file: ../subflows/check_backend_payment.yaml
+    env:
+      EXPECT_STATUS: requires_payment_method
+      # The backend records one attempt when the intent is created; a confirm would have moved the status.
+      EXPECT_ATTEMPTS: "1"
+# Same customer, fresh launch, new intent: the form starts empty.
+- runFlow:
+    file: ../subflows/open_payment_sheet.yaml
+    env:
+      KEEP_SCENARIO: "true"
+- extendedWaitUntil:
+    visible:
+      id: CardNumberInputTestId
+    timeout: 20000
+- assertNotVisible:
+    id: CardNumberInputTestId
+    text: ".*\\d.*"
+- runFlow: ../subflows/fill_card.yaml
+- runFlow: ../subflows/pay.yaml
+- runFlow: ../subflows/expect_payment_succeeded.yaml
+- runFlow:
+    file: ../subflows/check_backend_payment.yaml
+    env:
+      EXPECT_STATUS: succeeded
+      EXPECT_LAST4: "4242"
+      EXPECT_ATTEMPTS: "1"

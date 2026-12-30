@@ -1,0 +1,11 @@
+appId: "${maestro.platform == 'ios' ? 'io.hyperswitch' : 'io.hyperswitch.demoapp'}"
+---
+# Hides the Android keyboard only while it is shown. hideKeyboard presses Back, and with no keyboard up Back
+# closes the payment sheet, so it must never run unconditionally.
+- runFlow:
+    when:
+      platform: Android
+      visible:
+        id: ".*inputmethod.*"
+    commands:
+      - hideKeyboard
