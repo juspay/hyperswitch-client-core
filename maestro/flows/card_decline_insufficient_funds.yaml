@@ -27,3 +27,4 @@ tags:
     file: ../subflows/check_backend_payment.yaml
     env:
       EXPECT_STATUS: failed
+      EXPECT_LAST4: "9995"

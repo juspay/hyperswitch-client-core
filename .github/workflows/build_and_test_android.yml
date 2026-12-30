@@ -114,6 +114,9 @@ jobs:
           HYPERSWITCH_PUBLISHABLE_KEY: ${{ secrets.HYPERSWITCH_PUBLISHABLE_KEY }}
           HYPERSWITCH_SECRET_KEY: ${{ secrets.HYPERSWITCH_SECRET_KEY }}
           PROFILE_ID: ${{ secrets.PROFILE_ID }}
+          # Profile with Cybersource as its only connector, same merchant and keys as PROFILE_ID. Only the
+          # scenarios with account 'CYBERSOURCE' use it; without it those flows fail and the rest still run.
+          HS_CYBERSOURCE_PROFILE_ID: ${{ secrets.HS_CYBERSOURCE_PROFILE_ID }}
         run: |
           nohup node maestro/server/e2e-server.js > e2e-server.log 2>&1 &
           for i in $(seq 1 15); do curl -sf -o /dev/null http://localhost:5252/health && break || sleep 2; done

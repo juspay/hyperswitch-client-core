@@ -1,0 +1,50 @@
+appId: "${maestro.platform == 'ios' ? 'io.hyperswitch' : 'io.hyperswitch.demoapp'}"
+name: Sheet - sending the app to the background while the payment is processing still delivers one result
+tags:
+  - nightly
+  - sheet
+  - android-only
+# Always restore normal network speed, even when a step fails.
+onFlowComplete:
+  - runScript:
+      file: ../subflows/set_network_delay.js
+      env:
+        DELAY_MS: "0"
+---
+# The emulator's network is slowed so "Processing" lasts several seconds. The shopper presses Home in that
+# window and comes back: the payment must finish, the host must get the result, and only once.
+- runFlow:
+    file: ../subflows/open_payment_sheet.yaml
+    env:
+      SCENARIO: no_three_ds
+- extendedWaitUntil:
+    visible:
+      id: CardNumberInputTestId
+    timeout: 20000
+- runFlow: ../subflows/fill_card.yaml
+- runScript:
+    file: ../subflows/set_network_delay.js
+    env:
+      DELAY_MS: "4000"
+- runFlow: ../subflows/dismiss_dev_overlays.yaml
+- scrollUntilVisible:
+    element:
+      id: PayButtonTestId
+    direction: DOWN
+    timeout: 10000
+- takeScreenshot: before-pay
+- tapOn:
+    id: PayButtonTestId
+    waitToSettleTimeoutMs: 200
+- assertVisible: "Processing.*"
+- pressKey: Home
+- assertNotVisible: "Processing.*"
+- launchApp:
+    stopApp: false
+- runFlow: ../subflows/expect_payment_succeeded.yaml
+- runFlow:
+    file: ../subflows/check_backend_payment.yaml
+    env:
+      EXPECT_STATUS: succeeded
+      EXPECT_LAST4: "4242"
+      EXPECT_ATTEMPTS: "1"

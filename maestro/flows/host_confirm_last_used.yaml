@@ -7,15 +7,28 @@ tags:
   - saved
   - android-only
 ---
+# Android demo "Headless" screen: the host's own UI shows the customer's last-used saved method
+# ("Last used" is preselected) and confirms it without opening the sheet.
 - runFlow:
     file: ../subflows/launch_host_app.yaml
     env:
       SCENARIO: saved_card
-- assertVisible:
-    id: resultText
-    text: "Last used: Visa - 4242"
-- tapOn:
-    id: confirmButton
+      SCREEN: Headless
+- assertVisible: "Visa •••• 4242"
+# A saved card that requires CVC is confirmed with the CVC widget the screen shows for it.
+- runFlow:
+    when:
+      visible:
+        id: CvcWidgetInputTestId
+    commands:
+      - tapOn:
+          id: CvcWidgetInputTestId
+      - inputText: "123"
+      - runFlow:
+          file: ../subflows/hide_keyboard.yaml
+          env:
+            KEYBOARD_DISMISS: widget
+- runFlow: ../subflows/tap_host_button.yaml
 - runFlow: ../subflows/expect_payment_succeeded.yaml
 - runFlow:
     file: ../subflows/check_backend_payment.yaml

@@ -4,6 +4,7 @@
 //     test scenario (scenarios.js)
 //   - GET /create-payment-intent while a scenario with a `body` is active: creates that scenario's
 //     payment intent
+//   - POST /device/network-delay: sets the Android emulator's network latency (flows that need a slow payment)
 //   - every other request: forwarded to mockServer.js as it is
 // With no scenario selected the demo apps get exactly what `yarn server` gives them.
 //
@@ -13,7 +14,7 @@
 // Reads the same .env as mockServer.js (HYPERSWITCH_SECRET_KEY, HYPERSWITCH_PUBLISHABLE_KEY,
 // PROFILE_ID, HYPERSWITCH_SANDBOX_URL).
 const path = require('path');
-const {spawn} = require('child_process');
+const {spawn, execFile} = require('child_process');
 const express = require('express');
 const cors = require('cors');
 
@@ -410,7 +411,15 @@ app.get('/scenario/last-payment', async (req, res) => {
   if (!activeScenario || !activeScenario.lastPaymentId) {
     return res.status(404).json({error: 'No payment created for the active scenario'});
   }
-  const account = scenarioAccount(scenarios[activeScenario.name].account || 'DEFAULT');
+  const scenario = scenarios[activeScenario.name];
+  const account = scenarioAccount(scenario.account || 'DEFAULT');
+  // What the scenario asked for, so flows can check the backend did not apply something else (e.g. a
+  // profile default forcing 3DS). null when the scenario leaves the intent to mockServer.js.
+  const body =
+    typeof scenario.body === 'function'
+      ? scenario.body({customerId: activeScenario.customerId})
+      : scenario.body;
+  const requestedAuthenticationType = body?.authentication_type ?? null;
   try {
     const {data} = await makeHyperswitchRequest(
       `/payments/${activeScenario.lastPaymentId}`,
@@ -418,6 +427,24 @@ app.get('/scenario/last-payment', async (req, res) => {
       account.secretKey,
     );
     const card = data.payment_method_data?.card || {};
+    // The billing the payment went with: what the SDK sent at confirm (payment_method_data.billing) wins
+    // over what the intent was created with (billing), field by field.
+    const confirmBilling = data.payment_method_data?.billing || {};
+    const intentBilling = data.billing || {};
+    const pick = (path, ...fallbacks) => {
+      const read = obj => path.reduce((value, key) => (value == null ? value : value[key]), obj);
+      return read(confirmBilling) ?? read(intentBilling) ?? fallbacks.find(v => v != null) ?? null;
+    };
+    const billing = {
+      firstName: pick(['address', 'first_name']),
+      lastName: pick(['address', 'last_name']),
+      line1: pick(['address', 'line1']),
+      city: pick(['address', 'city']),
+      state: pick(['address', 'state']),
+      zip: pick(['address', 'zip']),
+      country: pick(['address', 'country']),
+      email: pick(['email'], data.email),
+    };
     res.json({
       paymentId: data.payment_id,
       status: data.status,
@@ -425,6 +452,7 @@ app.get('/scenario/last-payment', async (req, res) => {
       paymentMethod: data.payment_method,
       paymentMethodType: data.payment_method_type,
       authenticationType: data.authentication_type,
+      requestedAuthenticationType,
       captureMethod: data.capture_method,
       customerId: data.customer_id,
       cardLast4: card.last4 || null,
@@ -433,6 +461,8 @@ app.get('/scenario/last-payment', async (req, res) => {
       cardExpYear: card.card_exp_year || card.expiry_year || null,
       amount: data.amount,
       currency: data.currency,
+      attemptCount: data.attempt_count ?? null,
+      billing,
       errorCode: data.error_code || null,
       errorMessage: data.error_message || null,
     });
@@ -478,6 +508,34 @@ app.post('/create-payment-method-session', (req, res) => {
     req.headers['content-type'] = 'application/json';
   }
   return forward(req, res);
+});
+
+// Emulator network latency, for flows that need the payment to stay in "Processing" long enough to act on it.
+// POST /device/network-delay {"ms": 4000} sets a fixed latency; {"ms": 0} restores normal speed. Runs
+// `adb emu network delay` on the host, so it only works for an Android emulator on this machine: the device
+// is E2E_ADB_SERIAL, else ANDROID_SERIAL, else the only one adb sees.
+app.post('/device/network-delay', (req, res) => {
+  let ms;
+  try {
+    ms = JSON.parse(req.body.toString('utf8') || '{}').ms;
+  } catch {
+    ms = undefined;
+  }
+  if (!Number.isInteger(ms) || ms < 0 || ms > 30000) {
+    return res.status(400).json({error: 'Body must be {"ms": <integer 0-30000>}'});
+  }
+  const sdk = process.env.ANDROID_HOME || process.env.ANDROID_SDK_ROOT;
+  const adb = sdk ? path.join(sdk, 'platform-tools', 'adb') : 'adb';
+  const serial = process.env.E2E_ADB_SERIAL || process.env.ANDROID_SERIAL;
+  const args = [...(serial ? ['-s', serial] : []), 'emu', 'network', 'delay', ms === 0 ? 'none' : String(ms)];
+  execFile(adb, args, {timeout: 15000}, (error, stdout, stderr) => {
+    if (error || !/OK/.test(stdout)) {
+      logError('network delay failed', error ? error.message : stdout + stderr);
+      return res.status(500).json({error: 'adb emu network delay failed', details: error ? error.message : stdout + stderr});
+    }
+    log(`Emulator network delay: ${ms === 0 ? 'none' : `${ms} ms`}`);
+    res.json({ms});
+  });
 });
 
 app.use(forward);

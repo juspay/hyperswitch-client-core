@@ -7,10 +7,13 @@ tags:
   - saved
   - android-only
 ---
+# The demo's CVC widget lives on its "Headless" screen, under the preselected "Last used" method.
 - runFlow:
     file: ../subflows/open_android_widget.yaml
     env:
       SCENARIO: saved_card_multiple
+      SCREEN: Headless
+- assertVisible: "Mastercard •••• 4444"
 - tapOn:
     id: CvcWidgetInputTestId
 - inputText: "123"
@@ -18,10 +21,7 @@ tags:
     file: ../subflows/hide_keyboard.yaml
     env:
       KEYBOARD_DISMISS: widget
-- runFlow:
-    file: ../subflows/tap_host_button.yaml
-    env:
-      BUTTON_ID: confirmLastUsedWithCVCButton
+- runFlow: ../subflows/tap_host_button.yaml
 - runFlow: ../subflows/expect_payment_succeeded.yaml
 - runFlow:
     file: ../subflows/check_backend_payment.yaml

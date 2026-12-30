@@ -1,0 +1,41 @@
+appId: "${maestro.platform == 'ios' ? 'io.hyperswitch' : 'io.hyperswitch.demoapp'}"
+name: "Cybersource - Pay with empty billing fields shows an error on each and charges nothing"
+tags:
+  - pr
+  - cybersource
+  - validation
+  - android-only
+---
+- runFlow:
+    file: ../subflows/open_payment_sheet.yaml
+    env:
+      SCENARIO: cybersource_no_billing
+- extendedWaitUntil:
+    visible:
+      id: CardNumberInputTestId
+    timeout: 30000
+- runFlow:
+    file: ../subflows/fill_card.yaml
+    env:
+      CARD_NUMBER: "4111111111111111"
+- runFlow: ../subflows/hide_keyboard_if_shown.yaml
+- runFlow: ../subflows/pay.yaml
+- scrollUntilVisible:
+    element: "Card Holder's name required"
+    direction: UP
+    timeout: 10000
+- assertVisible: "Email cannot be empty"
+# Street address, City, State and Postal Code each carry this message; Country has a default, so none.
+- assertVisible:
+    text: "This field is mandatory"
+    index: 3
+- assertNotVisible:
+    text: "This field is mandatory"
+    index: 4
+- assertVisible:
+    id: PayButtonTestId
+- runFlow:
+    file: ../subflows/check_backend_payment.yaml
+    env:
+      EXPECT_STATUS: requires_payment_method
+      EXPECT_ATTEMPTS: "1"

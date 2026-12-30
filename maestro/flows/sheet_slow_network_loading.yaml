@@ -1,0 +1,43 @@
+appId: "${maestro.platform == 'ios' ? 'io.hyperswitch' : 'io.hyperswitch.demoapp'}"
+name: "Sheet - on a slow network the sheet shows it is loading and only offers Pay once ready"
+tags:
+  - nightly
+  - sheet
+  - android-only
+onFlowComplete:
+  - runScript:
+      file: ../subflows/set_network_delay.js
+      env:
+        DELAY_MS: "0"
+---
+# 3 s per request while the sheet loads its configuration and payment methods. Until they arrive there is
+# nothing to pay with, so the Pay button must not be offered; once loaded, a payment still goes through.
+- runFlow:
+    file: ../subflows/launch_host_app.yaml
+    env:
+      SCENARIO: no_three_ds
+- runScript:
+    file: ../subflows/set_network_delay.js
+    env:
+      DELAY_MS: "3000"
+- runFlow: ../subflows/tap_launch_payment_sheet.yaml
+- takeScreenshot: loading
+- assertNotVisible:
+    id: PayButtonTestId
+    enabled: true
+- extendedWaitUntil:
+    visible:
+      id: CardNumberInputTestId
+    timeout: 90000
+- runFlow: ../subflows/dismiss_dev_overlays.yaml
+- runFlow: ../subflows/fill_card.yaml
+- runFlow: ../subflows/pay.yaml
+- runFlow:
+    file: ../subflows/wait_for_result.yaml
+- runFlow: ../subflows/expect_payment_succeeded.yaml
+- runFlow:
+    file: ../subflows/check_backend_payment.yaml
+    env:
+      EXPECT_STATUS: succeeded
+      EXPECT_LAST4: "4242"
+      EXPECT_ATTEMPTS: "1"

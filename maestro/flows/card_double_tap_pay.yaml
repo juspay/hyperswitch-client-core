@@ -1,0 +1,38 @@
+appId: "${maestro.platform == 'ios' ? 'io.hyperswitch' : 'io.hyperswitch.demoapp'}"
+name: Card - a double tap on Pay confirms once
+tags:
+  - pr
+  - card
+---
+# Two quick taps on Pay must not confirm twice: the host gets one success and the backend records
+# one attempt. A second confirm would show up as a second attempt, or as a "failed" result once the
+# intent has already succeeded.
+- runFlow:
+    file: ../subflows/open_payment_sheet.yaml
+    env:
+      SCENARIO: no_three_ds
+- extendedWaitUntil:
+    visible:
+      id: CardNumberInputTestId
+    timeout: 20000
+- runFlow: ../subflows/fill_card.yaml
+# Not pay.yaml: its tap waits for the screen to settle, so a second tapOn would come too late.
+- runFlow: ../subflows/dismiss_dev_overlays.yaml
+- scrollUntilVisible:
+    element:
+      id: PayButtonTestId
+    direction: DOWN
+    timeout: 10000
+- takeScreenshot: before-pay
+- tapOn:
+    id: PayButtonTestId
+    repeat: 2
+    delay: 150
+    waitToSettleTimeoutMs: 200
+- runFlow: ../subflows/expect_payment_succeeded.yaml
+- runFlow:
+    file: ../subflows/check_backend_payment.yaml
+    env:
+      EXPECT_STATUS: succeeded
+      EXPECT_LAST4: "4242"
+      EXPECT_ATTEMPTS: "1"

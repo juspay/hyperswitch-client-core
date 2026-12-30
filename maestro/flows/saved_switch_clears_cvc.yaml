@@ -1,0 +1,44 @@
+appId: "${maestro.platform == 'ios' ? 'io.hyperswitch' : 'io.hyperswitch.demoapp'}"
+name: Saved card - a CVC typed for one card is cleared when another card is chosen
+tags:
+  - pr
+  - saved
+  - validation
+---
+# The CVC belongs to the card it was typed for. Choosing another saved card clears it
+# (SavedPaymentMethod.res), so it can never be sent with the wrong card.
+- runFlow:
+    file: ../subflows/open_payment_sheet.yaml
+    env:
+      SCENARIO: saved_card_multiple
+- extendedWaitUntil:
+    visible: "●●●● 4444"
+    timeout: 20000
+# The Mastercard (last used) is preselected; type its CVC, then choose the Visa. The CVC is masked:
+# one dot per digit.
+- tapOn:
+    id: SavedCardCvcInputTestId
+- inputText: "123"
+- runFlow: ../subflows/hide_keyboard.yaml
+- assertVisible:
+    id: SavedCardCvcInputTestId
+    text: "•+"
+- tapOn: "●●●● 4242"
+- assertNotVisible:
+    id: SavedCardCvcInputTestId
+    text: "•+"
+- runFlow: ../subflows/hide_keyboard.yaml
+- runFlow: ../subflows/pay.yaml
+- assertVisible: "Your card.s security code is incomplete."
+- runFlow: ../subflows/expect_sheet_open.yaml
+- tapOn:
+    id: SavedCardCvcInputTestId
+- inputText: "123"
+- runFlow: ../subflows/hide_keyboard.yaml
+- runFlow: ../subflows/pay.yaml
+- runFlow: ../subflows/expect_payment_succeeded.yaml
+- runFlow:
+    file: ../subflows/check_backend_payment.yaml
+    env:
+      EXPECT_STATUS: succeeded
+      EXPECT_LAST4: "4242"

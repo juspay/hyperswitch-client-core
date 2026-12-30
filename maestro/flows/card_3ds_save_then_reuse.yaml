@@ -1,0 +1,62 @@
+appId: "${maestro.platform == 'ios' ? 'io.hyperswitch' : 'io.hyperswitch.demoapp'}"
+name: "Card - a card saved on a 3DS-challenged payment can pay the next checkout"
+tags:
+  - nightly
+  - card
+  - saved
+  - 3ds
+  - android-only
+---
+# Saving happens on the confirm that triggers the challenge, so it must survive the browser round trip.
+# 4000 0027 6000 3184 asks for a challenge on every payment, so the reuse is challenged too.
+- runFlow:
+    file: ../subflows/open_payment_sheet.yaml
+    env:
+      SCENARIO: three_ds
+- extendedWaitUntil:
+    visible:
+      id: CardNumberInputTestId
+    timeout: 20000
+- runFlow:
+    file: ../subflows/fill_card.yaml
+    env:
+      CARD_NUMBER: "4000002760003184"
+- tapOn:
+    id: SaveCardCheckboxTestId
+- runFlow: ../subflows/pay.yaml
+- extendedWaitUntil:
+    visible: "COMPLETE"
+    timeout: 60000
+- tapOn: "COMPLETE"
+- runFlow: ../subflows/expect_payment_succeeded.yaml
+- runFlow:
+    file: ../subflows/check_backend_payment.yaml
+    env:
+      EXPECT_STATUS: succeeded
+      EXPECT_LAST4: "3184"
+# Same customer, new intent: the card saved behind the challenge is offered first.
+- runFlow:
+    file: ../subflows/open_payment_sheet.yaml
+    env:
+      KEEP_SCENARIO: "true"
+- extendedWaitUntil:
+    visible:
+      id: AddNewPaymentMethodTestId
+    timeout: 20000
+- assertVisible: "●●●● 3184"
+- tapOn:
+    id: SavedCardCvcInputTestId
+- inputText: "123"
+- runFlow: ../subflows/hide_keyboard.yaml
+- runFlow: ../subflows/pay.yaml
+- extendedWaitUntil:
+    visible: "COMPLETE"
+    timeout: 60000
+- tapOn: "COMPLETE"
+- runFlow: ../subflows/expect_payment_succeeded.yaml
+- runFlow:
+    file: ../subflows/check_backend_payment.yaml
+    env:
+      EXPECT_STATUS: succeeded
+      EXPECT_LAST4: "3184"
+      EXPECT_ATTEMPTS: "1"

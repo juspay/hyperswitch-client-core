@@ -1,0 +1,60 @@
+appId: "${maestro.platform == 'ios' ? 'io.hyperswitch' : 'io.hyperswitch.demoapp'}"
+name: "Cybersource - a name with digits and a malformed email are rejected; corrected, the payment goes through"
+tags:
+  - pr
+  - cybersource
+  - validation
+  - android-only
+---
+- runFlow:
+    file: ../subflows/open_payment_sheet.yaml
+    env:
+      SCENARIO: cybersource_no_billing
+- extendedWaitUntil:
+    visible:
+      id: CardNumberInputTestId
+    timeout: 30000
+- runFlow:
+    file: ../subflows/fill_card.yaml
+    env:
+      CARD_NUMBER: "4111111111111111"
+- runFlow: ../subflows/hide_keyboard_if_shown.yaml
+- runFlow:
+    file: ../subflows/fill_billing.yaml
+    env:
+      NAME: "Joseph1 Doe"
+      EMAIL: "joseph.doe@"
+      LINE1: "1467 Harrison Street"
+      CITY: "San Francisco"
+      STATE: "California"
+      ZIP: "94122"
+- runFlow: ../subflows/pay.yaml
+- scrollUntilVisible:
+    element: "Card Holder's name cannot have digits"
+    direction: UP
+    timeout: 10000
+- assertVisible: "Invalid email address"
+- assertVisible:
+    id: PayButtonTestId
+# Correct both: clear each field and type a valid value.
+- tapOn: "Joseph1 Doe"
+- eraseText: 20
+- inputText: "Joseph Doe"
+- runFlow: ../subflows/hide_keyboard_if_shown.yaml
+- tapOn: "joseph.doe@"
+- eraseText: 20
+- inputText: "joseph.doe@example.com"
+- runFlow: ../subflows/hide_keyboard_if_shown.yaml
+- assertNotVisible: "Card Holder's name cannot have digits"
+- assertNotVisible: "Invalid email address"
+- runFlow: ../subflows/pay.yaml
+- runFlow: ../subflows/expect_payment_succeeded.yaml
+- runFlow:
+    file: ../subflows/check_backend_payment.yaml
+    env:
+      EXPECT_STATUS: succeeded
+      EXPECT_LAST4: "1111"
+      EXPECT_ATTEMPTS: "1"
+      EXPECT_BILLING_FIRST_NAME: "Joseph"
+      EXPECT_BILLING_LAST_NAME: "Doe"
+      EXPECT_BILLING_EMAIL: "joseph.doe@example.com"

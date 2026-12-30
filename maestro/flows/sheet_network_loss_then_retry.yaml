@@ -1,0 +1,48 @@
+appId: "${maestro.platform == 'ios' ? 'io.hyperswitch' : 'io.hyperswitch.demoapp'}"
+name: Sheet - losing the network at Pay reports a failure, nothing is charged, the retry pays
+tags:
+  - nightly
+  - sheet
+  - android-only
+# Runs even when a step fails, so a failed run never leaves the device offline for the next flow.
+onFlowComplete:
+  - setAirplaneMode: disabled
+---
+# With no network the confirm cannot reach the backend. The sheet must not hang on "Processing": the host
+# gets a failed result, the intent stays unpaid, and once the network is back the same intent pays.
+- runFlow:
+    file: ../subflows/open_payment_sheet.yaml
+    env:
+      SCENARIO: no_three_ds
+- extendedWaitUntil:
+    visible:
+      id: CardNumberInputTestId
+    timeout: 20000
+- runFlow: ../subflows/fill_card.yaml
+- setAirplaneMode: enabled
+- runFlow: ../subflows/pay.yaml
+# Today the SDK reports a generic "confirmPayment failed" with no code; only the outcome is asserted.
+- runFlow: ../subflows/expect_payment_failed.yaml
+- setAirplaneMode: disabled
+- runFlow:
+    file: ../subflows/check_backend_payment.yaml
+    env:
+      EXPECT_STATUS: requires_payment_method
+# Same session, network back: reopen the sheet and pay.
+- runFlow: ../subflows/tap_launch_payment_sheet.yaml
+- extendedWaitUntil:
+    visible:
+      id: CardNumberInputTestId
+    timeout: 45000
+- runFlow: ../subflows/fill_card.yaml
+- runFlow: ../subflows/pay.yaml
+- runFlow:
+    file: ../subflows/wait_for_result.yaml
+    env:
+      OUTCOMES: paid
+- runFlow: ../subflows/expect_payment_succeeded.yaml
+- runFlow:
+    file: ../subflows/check_backend_payment.yaml
+    env:
+      EXPECT_STATUS: succeeded
+      EXPECT_LAST4: "4242"

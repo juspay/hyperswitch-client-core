@@ -7,8 +7,8 @@ appId: "${maestro.platform == 'ios' ? 'io.hyperswitch' : 'io.hyperswitch.demoapp
       platform: Android
     commands:
       - assertVisible:
-          id: resultText
-          text: "Cancelled: cancelled"
+          id: raw
+          text: "(?s)status: canceled.*"
 - runFlow:
     when:
       platform: iOS

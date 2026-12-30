@@ -2,16 +2,18 @@ appId: "${maestro.platform == 'ios' ? 'io.hyperswitch' : 'io.hyperswitch.demoapp
 ---
 # Waits until the host app shows a final payment result, so a wrong outcome fails fast in the
 # expect_* subflow that follows instead of timing out.
-#   OUTCOMES  "any" (default) or "paid": completed/failed only, so a result left over from an earlier
-#             cancel in the same flow (e.g. reopening the sheet) is not mistaken for the new one.
+#   OUTCOMES  "any" (default) or "paid": completed/failed only, so a cancel is not mistaken for the
+#             result of the payment under test.
+# Android: the demo opens a result bottom sheet (ResultSheet) whose `raw` text starts with
+# "status: completed|canceled|failed", followed by the result data or error message on the next lines.
 - runFlow:
     when:
       platform: Android
     commands:
       - extendedWaitUntil:
           visible:
-            id: resultText
-            text: "${typeof OUTCOMES !== 'undefined' && OUTCOMES === 'paid' ? '(Completed|Failed): .*' : '(Completed|Failed|Cancelled): .*'}"
+            id: raw
+            text: "${typeof OUTCOMES !== 'undefined' && OUTCOMES === 'paid' ? '(?s)status: (completed|failed).*' : '(?s)status: (completed|failed|canceled).*'}"
           timeout: 120000
 - runFlow:
     when:

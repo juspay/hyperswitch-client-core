@@ -110,13 +110,78 @@ module.exports = {
   three_ds: {
     account: 'DEFAULT',
     customer: 'fresh',
-    body: {...base, authentication_type: 'three_ds'},
+    // The SDK only waits for the browser to come back to `<appId>.hyperswitch://` when the intent has a
+    // return_url; without one the bank page ends on a blank tab and the app never gets the result.
+    // Default: the Android demo app. E2E_RETURN_URL overrides it (e.g. the iOS demo's app id).
+    body: {
+      ...base,
+      authentication_type: 'three_ds',
+      return_url: process.env.E2E_RETURN_URL || 'io.hyperswitch.demoapp.hyperswitch://',
+    },
     description: '3DS requested; the connector test card decides frictionless vs challenge.',
+  },
+  short_session: {
+    account: 'DEFAULT',
+    customer: 'fresh',
+    body: {...base, session_expiry: 60},
+    description: 'Card payment whose session expires 60 s after the intent is created (the shortest allowed).',
   },
   manual_capture: {
     account: 'DEFAULT',
     customer: 'fresh',
     body: {...base, capture_method: 'manual'},
     description: 'Authorise only: the SDK should report requires_capture.',
+  },
+  saved_card_manual_capture: {
+    account: 'DEFAULT',
+    customer: 'fresh',
+    body: {...base, capture_method: 'manual'},
+    seedCards: [{card_number: '4242424242424242', card_cvc: '123'}],
+    description: 'Saved Visa 4242, authorise only: paying with the saved card should report requires_capture.',
+  },
+  // Cybersource profile (HS_CYBERSOURCE_PROFILE_ID): its card payments require billing name, address and
+  // email, which the SDK collects as dynamic fields. Guest checkouts, so no customer record can prefill
+  // them, and no shipping address. The SDK groups the fields: name (first + last) and address (line1,
+  // city, state, zip, country) each render whole, prefilled, when any part is missing, and are hidden when
+  // complete; email renders only when missing.
+  cybersource_no_billing: {
+    account: 'CYBERSOURCE',
+    customer: 'none',
+    body: base,
+    removeKeys: ['billing', 'email', 'shipping', 'setup_future_usage'],
+    description: 'Cybersource, no billing details or email: every billing field is rendered empty.',
+  },
+  cybersource_partial_billing: {
+    account: 'CYBERSOURCE',
+    customer: 'none',
+    body: {
+      ...base,
+      billing: {address: {first_name: 'Joseph', last_name: 'Doe', line1: '1467 Harrison Street', country: 'US'}},
+    },
+    removeKeys: ['email', 'shipping', 'setup_future_usage'],
+    description:
+      'Cybersource, name + line1 + country only: name hidden, address group rendered with line1/country prefilled, email rendered.',
+  },
+  cybersource_full_billing: {
+    account: 'CYBERSOURCE',
+    customer: 'none',
+    body: {
+      ...base,
+      email: 'maestro.e2e@example.com',
+      billing: {
+        address: {
+          first_name: 'Joseph',
+          last_name: 'Doe',
+          line1: '1467 Harrison Street',
+          city: 'San Francisco',
+          state: 'California',
+          zip: '94122',
+          country: 'US',
+        },
+        email: 'maestro.e2e@example.com',
+      },
+    },
+    removeKeys: ['shipping', 'setup_future_usage'],
+    description: 'Cybersource, complete billing address and email: no billing field is rendered.',
   },
 };

@@ -8,9 +8,9 @@ appId: "${maestro.platform == 'ios' ? 'io.hyperswitch' : 'io.hyperswitch.demoapp
       platform: Android
     commands:
       - assertVisible: "Test Mode"
-      - assertVisible:
-          id: resultText
-          text: "Last used:.*"
+      # The demo shows every result in a bottom sheet with a `raw` status text; none may be open.
+      - assertNotVisible:
+          id: raw
 - runFlow:
     when:
       platform: iOS

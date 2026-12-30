@@ -1,0 +1,48 @@
+appId: "${maestro.platform == 'ios' ? 'io.hyperswitch' : 'io.hyperswitch.demoapp'}"
+name: Card - after a decline, paying again on the same payment is refused and nothing is charged
+tags:
+  - pr
+  - card
+  - decline
+---
+# After a decline the payment is in a final "failed" state. Reopening the sheet for the same payment and
+# paying with a good card must not charge it: the backend refuses (IR_16) and the host gets a failure.
+# If the profile enables manual_retry, the backend allows the retry and this flow must expect success.
+#
+# Known SDK gap (2026-12): the sheet reopens normally for a payment that can no longer succeed, and the
+# shopper sees the merchant-facing text "...you can enable `manual_retry` in profile...".
+- runFlow:
+    file: ../subflows/open_payment_sheet.yaml
+    env:
+      SCENARIO: no_three_ds
+- extendedWaitUntil:
+    visible:
+      id: CardNumberInputTestId
+    timeout: 20000
+- runFlow:
+    file: ../subflows/fill_card.yaml
+    env:
+      CARD_NUMBER: "4000000000000002"
+- runFlow: ../subflows/pay.yaml
+- runFlow:
+    file: ../subflows/expect_payment_failed.yaml
+    env:
+      ERROR: "(?i)declined"
+# Same payment: close the result and open the sheet again.
+- runFlow: ../subflows/tap_launch_payment_sheet.yaml
+- extendedWaitUntil:
+    visible:
+      id: CardNumberInputTestId
+    timeout: 20000
+- runFlow: ../subflows/fill_card.yaml
+- runFlow: ../subflows/pay.yaml
+- runFlow:
+    file: ../subflows/expect_payment_failed.yaml
+    env:
+      ERROR: "(?i)status failed|IR_16"
+- runFlow:
+    file: ../subflows/check_backend_payment.yaml
+    env:
+      EXPECT_STATUS: failed
+      EXPECT_LAST4: "0002"
+      EXPECT_ATTEMPTS: "1"

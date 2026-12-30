@@ -1,0 +1,41 @@
+appId: "${maestro.platform == 'ios' ? 'io.hyperswitch' : 'io.hyperswitch.demoapp'}"
+name: "Sheet - opening and closing the sheet 10 times, then paying, charges once"
+tags:
+  - nightly
+  - sheet
+  - android-only
+---
+# Each close must report "canceled" and leave nothing behind (listeners, stale state) that breaks or
+# duplicates the eventual payment.
+- runFlow:
+    file: ../subflows/open_payment_sheet.yaml
+    env:
+      SCENARIO: guest
+- extendedWaitUntil:
+    visible:
+      id: CardNumberInputTestId
+    timeout: 20000
+- repeat:
+    times: 10
+    commands:
+      - tapOn:
+          id: SheetCloseButtonTestId
+      - runFlow: ../subflows/expect_payment_cancelled.yaml
+      - runFlow: ../subflows/tap_launch_payment_sheet.yaml
+      # 60 s: on a loaded emulator a late reopen has taken 30-45 s to mount the sheet (app heap stayed
+      # flat, so not a leak). This flow checks that repeated open/close leaves the sheet working and charges
+      # once, not how fast it opens.
+      - extendedWaitUntil:
+          visible:
+            id: CardNumberInputTestId
+          timeout: 60000
+- runFlow: ../subflows/dismiss_dev_overlays.yaml
+- runFlow: ../subflows/fill_card.yaml
+- runFlow: ../subflows/pay.yaml
+- runFlow: ../subflows/expect_payment_succeeded.yaml
+- runFlow:
+    file: ../subflows/check_backend_payment.yaml
+    env:
+      EXPECT_STATUS: succeeded
+      EXPECT_LAST4: "4242"
+      EXPECT_ATTEMPTS: "1"

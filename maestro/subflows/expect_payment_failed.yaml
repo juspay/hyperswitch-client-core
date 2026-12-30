@@ -2,6 +2,7 @@ appId: "${maestro.platform == 'ios' ? 'io.hyperswitch' : 'io.hyperswitch.demoapp
 ---
 # The sheet closed and the host app received a failed payment.
 #   ERROR  regex the failure message must contain (default: any message)
+# Android: the demo shows "status: failed / message: <error message> / code: <code>".
 - runFlow:
     file: wait_for_result.yaml
     env:
@@ -11,8 +12,8 @@ appId: "${maestro.platform == 'ios' ? 'io.hyperswitch' : 'io.hyperswitch.demoapp
       platform: Android
     commands:
       - assertVisible:
-          id: resultText
-          text: "${'Failed: .*(' + (typeof ERROR === 'undefined' ? '' : ERROR) + ').*'}"
+          id: raw
+          text: "${'(?s)status: failed.*(' + (typeof ERROR === 'undefined' ? '' : ERROR) + ').*'}"
 - runFlow:
     when:
       platform: iOS

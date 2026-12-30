@@ -1,0 +1,55 @@
+appId: "${maestro.platform == 'ios' ? 'io.hyperswitch' : 'io.hyperswitch.demoapp'}"
+name: "Cybersource - partial billing sent: complete groups are hidden, the incomplete address group is shown prefilled"
+tags:
+  - pr
+  - cybersource
+  - card
+  - android-only
+---
+# The intent carries first + last name, line1 and country, but no city, state, zip or email.
+# The SDK groups billing fields: the name group is complete, so it is hidden; the address group is
+# incomplete, so all of it is shown with what the intent had (line1, country) already filled in; email
+# stands alone and is missing, so it is shown.
+- runFlow:
+    file: ../subflows/open_payment_sheet.yaml
+    env:
+      SCENARIO: cybersource_partial_billing
+- extendedWaitUntil:
+    visible:
+      id: CardNumberInputTestId
+    timeout: 30000
+- assertNotVisible: "Card Holder Name"
+- assertVisible: "Email"
+- assertVisible: "1467 Harrison Street"
+- assertVisible: "City"
+- assertVisible: "Select State"
+- assertVisible: "United States"
+- assertVisible: "Postal Code"
+- runFlow:
+    file: ../subflows/fill_card.yaml
+    env:
+      CARD_NUMBER: "4111111111111111"
+- runFlow: ../subflows/hide_keyboard_if_shown.yaml
+- runFlow:
+    file: ../subflows/fill_billing.yaml
+    env:
+      EMAIL: "joseph.doe@example.com"
+      CITY: "San Francisco"
+      STATE: "California"
+      ZIP: "94122"
+- runFlow: ../subflows/pay.yaml
+- runFlow: ../subflows/expect_payment_succeeded.yaml
+# The name and line1 the shopper never saw still reach the payment, alongside what they typed.
+- runFlow:
+    file: ../subflows/check_backend_payment.yaml
+    env:
+      EXPECT_STATUS: succeeded
+      EXPECT_LAST4: "1111"
+      EXPECT_BILLING_FIRST_NAME: "Joseph"
+      EXPECT_BILLING_LAST_NAME: "Doe"
+      EXPECT_BILLING_LINE1: "1467 Harrison Street"
+      EXPECT_BILLING_CITY: "San Francisco"
+      EXPECT_BILLING_STATE: "CA"
+      EXPECT_BILLING_ZIP: "94122"
+      EXPECT_BILLING_COUNTRY: "US"
+      EXPECT_BILLING_EMAIL: "joseph.doe@example.com"

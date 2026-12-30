@@ -15,14 +15,20 @@ tags:
     visible:
       id: CardNumberInputTestId
     timeout: 20000
+# Two passes: on this screen the CVC field sits under the keyboard once the expiry is typed, and a tap on it
+# lands on the keyboard (opens Gboard settings). Closing the keyboard first brings the field back into view.
 - runFlow:
     file: ../subflows/fill_card.yaml
     env:
+      CVC: ""
       KEYBOARD_DISMISS: widget
 - runFlow:
-    file: ../subflows/tap_host_button.yaml
+    file: ../subflows/fill_card.yaml
     env:
-      BUTTON_ID: confirmButton2
+      CARD_NUMBER: ""
+      EXPIRY: ""
+      KEYBOARD_DISMISS: widget
+- runFlow: ../subflows/tap_host_button.yaml
 - runFlow: ../subflows/expect_payment_succeeded.yaml
 - runFlow:
     file: ../subflows/check_backend_payment.yaml

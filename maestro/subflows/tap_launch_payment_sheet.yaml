@@ -1,12 +1,30 @@
 appId: "${maestro.platform == 'ios' ? 'io.hyperswitch' : 'io.hyperswitch.demoapp'}"
 ---
-# Taps the host app's "Launch Payment Sheet" button (run launch_host_app.yaml first).
+# Opens the payment sheet from the host app (run launch_host_app.yaml first).
 - runFlow:
     when:
       platform: Android
     commands:
-      - tapOn:
-          id: launchButton
+      # The demo shows each result in a bottom sheet over the screen (ResultSheet). Close a result left
+      # from an earlier attempt in this flow (e.g. a cancel) before opening the sheet again.
+      - runFlow:
+          when:
+            visible:
+              id: raw
+          commands:
+            - tapOn:
+                id: primary
+            - extendedWaitUntil:
+                notVisible:
+                  id: raw
+                timeout: 10000
+      # The demo's own button ("Pay $1.00"), not the sheet's Pay button (PayButtonTestId, "Pay Now").
+      - extendedWaitUntil:
+          visible:
+            text: "Pay \\$.*"
+            enabled: true
+          timeout: 30000
+      - tapOn: "Pay \\$.*"
 - runFlow:
     when:
       platform: iOS
